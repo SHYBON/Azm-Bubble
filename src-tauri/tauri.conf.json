@@ -1,0 +1,73 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Azm Bubble",
+  "version": "0.1.0",
+  "identifier": "com.azm.bubble",
+  "build": {
+    "frontendDist": "../ui"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [
+      {
+        "label": "bubble",
+        "title": "عزم",
+        "width": 76,
+        "height": 76,
+        "x": 1240,
+        "y": 300,
+        "transparent": true,
+        "decorations": false,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "resizable": false,
+        "shadow": false,
+        "focus": false,
+        "visible": true,
+        "dragDropEnabled": false,
+        "url": "bubble.html"
+      },
+      {
+        "label": "panel",
+        "title": "عزم",
+        "width": 424,
+        "height": 566,
+        "x": 1240,
+        "y": 386,
+        "transparent": true,
+        "decorations": false,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "resizable": false,
+        "shadow": false,
+        "focus": true,
+        "visible": false,
+        "dragDropEnabled": false,
+        "url": "panel.html"
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; font-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": [
+      "nsis"
+    ],
+    "resources": {},
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/icon.ico"
+    ],
+    "shortDescription": "Azm Bubble — عزم فقاعة عائمة",
+    "longDescription": "Azm Bubble puts عزم on top of every app: a call-away bubble with a local brain, local memory and local voice.",
+    "windows": {
+      "webviewInstallMode": {
+        "type": "embedBootstrapper",
+        "silent": true
+      }
+    }
+  }
+}

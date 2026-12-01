@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>عزم</title>
+    <link rel="stylesheet" href="theme.css" />
+  </head>
+  <body data-state="idle" data-setup="0" data-sheet="0" data-platform="desktop">
+    <div class="card">
+      <header>
+        <span class="dot" id="dot"></span>
+        <b>عزم</b>
+        <span class="st" id="statusLine">جاهز</span>
+        <button class="x" id="close" title="إغلاق (Esc)">✕</button>
+      </header>
+
+      <div class="warn" id="warn"></div>
+
+      <div class="log" id="log"></div>
+
+      <div class="tools" id="personas">
+        <button data-persona="rabeen">🧊 رزين</button>
+        <button data-persona="nashit">⚡ نشِط</button>
+        <button data-persona="naeis">😴 ناعس</button>
+      </div>
+
+      <div class="tools" id="tasks">
+        <button data-task="sum" title="يلتقط شاشتك ويلخّصها">🧾 لخّصها</button>
+        <button data-task="translate" title="يترجم النص الظاهر أمامك">🌐 ترجمها</button>
+        <button data-task="reply" title="يصيغ ردًا جاهزًا من النص الظاهر">✍️ ردّ</button>
+        <button data-task="explain" title="يشرح ما في الصورة نقطة نقطة">🔎 اشرح</button>
+      </div>
+
+      <div class="tools">
+        <button id="screen" class="desktop-only" title="يلتقط شاشتك ويرسلها مع سؤالك">🖥 اقرأ شاشتي</button>
+        <button id="attachBtn" title="صورة من جهازك يسأل عنها عزم">🖼 صورة</button>
+        <button id="speak" title="يقرأ الرد بصوت عزم">🔊 ردّ بصوت</button>
+        <button id="gaming" title="ردود من سطر، تُقرأ بصوت عالٍ، واللوحة تختفي بنفسها">🎮 وضع الألعاب</button>
+        <span class="grow"></span>
+        <button id="stop" hidden>⏹ إيقاف</button>
+        <button id="gear">⚙ إعدادات</button>
+      </div>
+
+      <form id="ask" autocomplete="off">
+        <input id="text" placeholder="اكتب لعزم… (اسأل بصمت)" />
+        <button id="send" type="submit">إرسال</button>
+      </form>
+      <input id="attach" type="file" accept="image/*" hidden />
+      <div class="imgTag" id="imgTag" hidden>
+        <span id="imgName">صورة مرفقة</span>
+        <button id="imgDrop" title="إزالة الصورة">✕</button>
+      </div>
+
+      <div class="notes" data-open="0">
+        <button class="noteHead" id="notesToggle">
+          📌 ملاحظات الفقاعة <span class="mini" id="noteCount">0</span>
+        </button>
+        <div class="noteBody">
+          <div class="noteRow">
+            <input id="note" placeholder="خزّنها لعزم الآن — تُذكر معه في أسئلتك القادمة" />
+            <button id="noteSave">احفظ</button>
+          </div>
+          <div id="notes" class="noteList"></div>
+          <button id="notesClear" class="ghost">تفريغ الملاحظات</button>
+        </div>
+      </div>
+
+      <div class="sheet">
+        <h3>إعدادات الفقاعة <button class="x" id="sheetClose">✕</button></h3>
+
+        <div class="grid2">
+          <div class="stat" id="statMemory"><b>—</b>ذاكرة عزم</div>
+          <div class="stat" id="statVoice"><b>—</b>الصوت المحلي</div>
+          <div class="stat" id="statProvider"><b>—</b>المزوّد</div>
+          <div class="stat" id="statCapture"><b>—</b>لقطة الشاشة</div>
+        </div>
+
+        <div class="row">
+          <label>مزود جاهز</label>
+          <select id="preset"></select>
+        </div>
+        <div class="pair">
+          <div class="row">
+            <label>baseUrl</label>
+            <input id="baseUrl" placeholder="https://api.groq.com/openai/v1" />
+          </div>
+          <div class="row">
+            <label>الموديل</label>
+            <input id="model" placeholder="llama-3.3-70b-versatile" />
+          </div>
+        </div>
+        <div class="row">
+          <label>مفتاح API (يُحفظ في جهازك فقط، مقفل بـ icacls)</label>
+          <input id="key" type="password" placeholder="gsk_…" />
+        </div>
+        <div class="pair">
+          <div class="row desktop-only">
+            <label>اختصار الاستدعاء (سطح المكتب)</label>
+            <select id="shortcut">
+              <option>Ctrl+Alt+Space</option>
+              <option>Ctrl+Shift+Space</option>
+              <option>Alt+Q</option>
+              <option>Ctrl+Alt+C</option>
+            </select>
+          </div>
+          <div class="row">
+            <label>شخصية النطق</label>
+            <select id="personaSheet">
+              <option value="rabeen">رزين</option>
+              <option value="nashit">نشِط</option>
+              <option value="naeis">ناعس</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="row mobile-only">
+          <label>على الجوال</label>
+          <p class="hint">
+            ما فيه اختصار عام ولا لقطة شاشة: افتح الفقاعة من الأيقونة، واستخدم «🖼 صورة»
+            لترى ما في الصورة. النطق يمرّ على صوت جهازك.
+          </p>
+        </div>
+
+        <div class="acts">
+          <button class="primary" id="save">احفظ</button>
+          <button id="testVoice">جرّب الصوت</button>
+          <button id="testScreen" class="desktop-only">جرّب اللقطة</button>
+        </div>
+
+        <p class="fine">
+          <span id="fineMemory">ذاكرة عزم تُقرأ من ملف تطبيق عزم <b>بدون تعديل</b>.</span><br />
+          الصوت: عربي = <b>نايف (Naayf)</b> نفسه في المساعد الشخصي، وإنجليزي = نفس الشخصية بنفس النبرة
+          (سرعة/طبقة) — <span class="desktop-only">محلي عبر SAPI بدون إنترنت.</span
+          ><span class="mobile-only">على جهازك عبر صوت النظام، وشخصية النطق محفوظة.</span><br />
+          <span class="desktop-only">الميكروفون (تنشيط «عزم» بصوتك) غير مفعّل في هذه النسخة — الدخول بالكتابة أو الاختصار العام. لا زر وهمي.</span
+          ><span class="mobile-only">ما فيه اختصار عام ولا لقطة شاشة على أندرويد — استخدام «🖼 صورة» بدل ذلك.</span><br />
+          لا OpenAI: الرابط الذي يحتوي OpenAI يُرفض حسب قواعدك.
+        </p>
+      </div>
+    </div>
+    <script src="panel.js"></script>
+  </body>
+</html>

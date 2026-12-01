@@ -1,0 +1,12 @@
+{
+  "name": "azm-bubble",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Azm Bubble — عزم كفقاعة عائمة على سطح المكتب",
+  "scripts": {
+    "tauri": "tauri"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.12.4"
+  }
+}

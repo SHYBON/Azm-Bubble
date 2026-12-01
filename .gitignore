@@ -1,0 +1,30 @@
+# بناء
+node_modules/
+src-tauri/target/
+src-tauri/gen/schemas/
+src-tauri/gen/android/.gradle/
+src-tauri/gen/android/build/
+src-tauri/gen/android/app/build/
+src-tauri/gen/android/app/.cxx/
+src-tauri/gen/android/buildSrc/build/
+src-tauri/gen/android/**/.kotlin/
+src-tauri/gen/android/.idea/
+src-tauri/gen/android/local.properties
+src-tauri/gen/android/key.properties
+dist/
+
+# أسرار الجهاز: المفاتيح ومخزن التوقيع لا ترفع لأي مكان
+signing/
+*.keystore
+*.jks
+secrets.json
+config.json
+note_list.json
+
+# أدوات محلية ومخرجاتها (لقطاتها فيها شاشة الجهاز — لا تُرفع)
+tools/*.log
+tools/tmp/
+tools/shots/
+tools/diag*/
+tools/preview/
+*.bak
