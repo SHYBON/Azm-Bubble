@@ -9,7 +9,7 @@
 ## تنزيل
 
 الجاهز للتركيب في [Releases](https://github.com/SHYBON/Azm-Bubble/releases):
-مثبّت `Azm Bubble_0.1.0_x64-setup.exe` لويندوز، و`app-universal-release.apk` للهاتف —
+مثبّت `Azm-Bubble_0.1.0_x64-setup.exe` لويندوز، و`Azm-Bubble_0.1.0_arm64.apk` للهاتف —
 موقّع بمفتاح الإصدار، لكنه خارج المتجر، لذا اسمح بتثبيت «تطبيقات من هذا المصدر».
 
 ## ما الذي يفعله
