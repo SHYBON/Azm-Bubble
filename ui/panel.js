@@ -38,6 +38,39 @@
 
   const isMobileUA = /android|iphone|ipad|mobile/i.test(navigator.userAgent);
 
+  // بنية اللوحة: قائمة جانبية برقم، والاسم والعنوان يظهرون في الشريط
+  const SECTIONS = {
+    home: { n: '٠١', name: 'الرئيسية', title: 'فقاعة عائمة فوق شاشتك.' },
+    voice: { n: '٠٢', name: 'الصوت', title: 'صوتك أنت، لا صوت افتراضي.' },
+    tasks: { n: '٠٣', name: 'المهام', title: 'تشير عليها، عزم يسأل عنها.' },
+    memory: { n: '٠٤', name: 'الذاكرة', title: 'يذكر ما تخبّره له.' },
+    setup: { n: '٠٥', name: 'الإعدادات', title: 'مزوّدك ومفتاحك، على جهازك.' },
+  };
+
+  function showSection(key) {
+    const sec = SECTIONS[key] ? key : 'home';
+    document.body.dataset.sec = sec;
+    el('sectionName').textContent = SECTIONS[sec].name;
+    el('eyebrow').textContent = SECTIONS[sec].n + ' · ' + SECTIONS[sec].name;
+    el('secTitle').textContent = SECTIONS[sec].title;
+    for (const btn of document.querySelectorAll('#rail button')) {
+      btn.classList.toggle('on', btn.dataset.sec === sec);
+    }
+    if (sec === 'voice') probeVoice();
+  }
+
+  function toast(text, kind) {
+    const box = el('toast');
+    if (!box) return;
+    box.textContent = text;
+    box.dataset.kind = kind || 'ok';
+    box.hidden = false;
+    clearTimeout(toast.timer);
+    toast.timer = setTimeout(() => {
+      box.hidden = true;
+    }, 4200);
+  }
+
   const state = {
     cfg: { baseUrl: '', model: '', persona: 'rabeen', autoSpeak: false, gaming: false, shortcut: 'Ctrl+Alt+Space' },
     screen: false,
@@ -47,6 +80,7 @@
     imageName: '',
     pendingTask: null,
     warnedVoice: false,
+    probedVoice: false,
   };
 
   const isDesktop = () => (state.cfg.platform || (isMobileUA ? 'mobile' : 'desktop')) !== 'mobile';
@@ -83,7 +117,7 @@
   function busy(on) {
     state.busy = on;
     el('send').disabled = on;
-    el('send').textContent = on ? '…' : 'إرسال';
+    el('send').textContent = on ? '…' : '↵';
     for (const chip of document.querySelectorAll('#tasks button')) chip.disabled = on;
     setState(on ? 'thinking' : 'idle');
   }
@@ -153,6 +187,37 @@
     return '<b>' + (ok ? big : '✕') + '</b>' + (ok ? small : fallback || '');
   }
 
+  // أي مصدر صوت يُسمع الآن — يكتب الحقيقة، بما فيها سبب الرجوع للنايف
+  function voiceNote(voice, clone) {
+    if (voice.via === 'clone') {
+      return 'صوتك المستنسخ من عيّناتك (' + (clone.model || 'XTTS-v2') + ') عبر ' + (clone.url || voice.url || 'خادم جهازك') + '.';
+    }
+    if (!isDesktop()) {
+      return 'على الجوال صوت جهازك بنفس نبرة الشخصية — الاستنسخة تحتاج خادم الصوت على كمبيوتر.';
+    }
+    if (voice.via === 'sapi') {
+      return 'نايف (Naayf) المحلي: ' + (clone.note || 'خادم الصوت المستنسخ ما رّد — شغّله لتسمع صوتك.');
+    }
+    if (window.speechSynthesis) {
+      return 'عزم يقرأ على صوت جهازك الآن — ما فيه نايف ولا خادم استنساخ على هذا الجهاز.';
+    }
+    return 'ما فيه مصدر صوت محلي جاهز — شغّل خادم الاستنساخ أو ثبّت صوتًا عربيًا في النظام.';
+  }
+
+  // اسأل المحرك عن خادم صوتك المستنسخ — يحدّث البطاقة ولا يعطّل اللوحة لو مطفأ
+  async function probeVoice() {
+    if (!isDesktop()) return;
+    try {
+      state.cfg.voice = Object.assign(state.cfg.voice || {}, await core.invoke('voice_probe'));
+      state.probedVoice = true;
+    } catch (error) {
+      state.cfg.voice = Object.assign(state.cfg.voice || {}, {
+        clone: { ready: false, note: 'المحرك ما ردّ: ' + String(error) },
+      });
+    }
+    paint();
+  }
+
   function paintNotes() {
     const box = el('notes');
     if (!box) return;
@@ -208,7 +273,7 @@
     el('warn').textContent = state.cfg.missing || '';
     el('baseUrl').value = state.cfg.baseUrl || '';
     el('model').value = state.cfg.model || '';
-    el('personaSheet').value = state.cfg.persona || 'rabeen';
+    el('voiceUrl').value = state.cfg.voiceUrl || '';
     el('shortcut').value = state.cfg.shortcut || 'Ctrl+Alt+Space';
     el('screen').classList.toggle('on', state.screen);
     el('speak').classList.toggle('on', !!state.cfg.autoSpeak);
@@ -236,9 +301,14 @@
       'لا ملف معرفة لعزم'
     );
     const voice = state.cfg.voice || {};
+    const clone = voice.clone || {};
+    const viaName = { clone: 'مستنسخ', sapi: 'NAAYF', device: 'جهاز' }[voice.via] || '—';
     el('statVoice').innerHTML = voice.ready
-      ? stat(true, 'NAAYF', 'عربي + إنجليزي بنفس النبرة')
+      ? stat(true, viaName, voice.via === 'clone' ? clone.label || 'صوتك من عيّناتك'
+        : voice.via === 'sapi' ? 'عربي + إنجليزي بنفس النبرة'
+        : 'صوت النظام')
       : stat(!!window.speechSynthesis, 'جهاز', isDesktop() ? 'صوت النظام بدل SAPI' : 'صوت أندرويد');
+    el('voiceSource').textContent = voiceNote(voice, clone);
     const provider = state.cfg.provider || {};
     el('statProvider').innerHTML =
       '<b>' + (provider.model ? (provider.hasKey ? '✓' : '⚙') : '✕') + '</b>' +
@@ -262,6 +332,7 @@
         persona: state.cfg.persona,
         autoSpeak: !!state.cfg.autoSpeak,
         shortcut: el('shortcut').value,
+        voiceUrl: el('voiceUrl').value,
         gaming: state.cfg.gaming,
       });
       state.cfg = Object.assign(state.cfg, next);
@@ -284,9 +355,10 @@
       if (!hit) return;
       el('baseUrl').value = hit.baseUrl;
       el('model').value = hit.model;
-      const fine = document.querySelector('.sheet .fine');
+      const fine = el('presetVision');
       fine.dataset.vision = hit.vision;
       fine.title = 'رؤية الصور: ' + hit.vision;
+      fine.textContent = 'رؤية الصور عند هذا المزوّد: ' + hit.vision + '.';
     });
   }
 
@@ -354,6 +426,7 @@
 
   async function boot() {
     seedPresets();
+    showSection(document.body.dataset.sec || 'home');
 
     try {
       state.cfg = Object.assign(state.cfg, await core.invoke('status'));
@@ -369,10 +442,10 @@
       ? ''
       : '<br />نادِ من أي برنامج: ' + keys;
     log.innerHTML = isDesktop()
-      ? '<div class="msg empty"><b>عزم فوق شاشتك</b>اكتب سؤالك، أو «🖥 اقرأ شاشتي» ليسأل عن اللي قدامك، أو مهمة جاهزة.' +
+      ? '<div class="msg empty"><b>عزم فوق شاشتك</b>اكتب سؤالك، أو فعّل «شاشة» ليسأل عن اللي قدامك، أو اختر مهمة من القسم الثالث.' +
         call +
         '</div>'
-      : '<div class="msg empty"><b>عزم معك</b>اكتب سؤالك، أو أرفق «🖼 صورة» وسألك عنها، أو اضغط مهمة جاهزة.<br />النطق بصوت جهازك، بنفس نبرة سطح المكتب.</div>';
+      : '<div class="msg empty"><b>عزم معك</b>اكتب سؤالك، أو أرفق «صورة» وسألك عنها، أو اختر مهمة جاهزة.<br />النطق بصوت جهازك، بنفس نبرة سطح المكتب.</div>';
 
     await Promise.all([
       evt.listen('azm://status', ({ payload }) => {
@@ -403,38 +476,48 @@
         if (payload.speak) setState('speaking');
       }),
       evt.listen('azm://error', ({ payload }) => {
-        line('note', 'خطأ: ' + (payload && payload.m ? payload.m : 'غير معروف'));
+        const m = 'خطأ: ' + (payload && payload.m ? payload.m : 'غير معروف');
+        line('note', m);
+        toast(m, 'bad');
         busy(false);
         setState('error');
       }),
       evt.listen('azm://need-setup', ({ payload }) => {
-        document.body.dataset.sheet = '1';
-        line('note', (payload && payload.m) || 'أكمل الإعدادات أول');
+        showSection('setup');
+        toast((payload && payload.m) || 'أكمل الإعدادات أول', 'bad');
         busy(false);
       }),
       evt.listen('azm://notice', ({ payload }) => {
-        if (payload && payload.m) line('note', payload.m);
+        if (!payload || !payload.m) return;
+        line('note', payload.m);
+        toast(payload.m);
       }),
       evt.listen('azm://speaking', ({ payload }) => {
         if (payload && payload.on) setState('speaking');
         else if (document.body.dataset.state === 'speaking') setState('idle');
+        if (!payload || payload.on) return;
+        const voice = state.cfg.voice || {};
+        if (payload.via) voice.via = payload.via;
+        if (payload.via === 'clone') voice.ready = true;
+        state.cfg.voice = voice;
+        if (payload.fallback) toast('الاستنسخة ما رّدّت (' + payload.fallback + ') — نطقتُ بنايف.', 'bad');
+        paint();
+      }),
+      evt.listen('azm://voice', ({ payload }) => {
+        if (!payload) return;
+        state.cfg.voice = payload;
+        paint();
       }),
       evt.listen('azm://visibility', ({ payload }) => {
-        if (payload && payload.open) {
-          document.body.dataset.sheet = '0';
-          setTimeout(() => input.focus(), 60);
-        }
+        if (payload && payload.open) setTimeout(() => input.focus(), 60);
       }),
     ]);
 
     el('ask').addEventListener('submit', send);
     el('close').addEventListener('click', () => core.invoke('close_panel'));
-    el('gear').addEventListener('click', () => {
-      document.body.dataset.sheet = document.body.dataset.sheet === '1' ? '0' : '1';
-    });
-    el('sheetClose').addEventListener('click', () => {
-      document.body.dataset.sheet = '0';
-    });
+    for (const btn of document.querySelectorAll('#rail button')) {
+      btn.addEventListener('click', () => showSection(btn.dataset.sec));
+    }
     el('save').addEventListener('click', async () => {
       const key = el('key').value.trim();
       if (key) {
@@ -508,10 +591,6 @@
     for (const chip of document.querySelectorAll('#tasks button')) {
       chip.addEventListener('click', () => runTask(chip.dataset.task));
     }
-    el('notesToggle').addEventListener('click', () => {
-      const box = document.querySelector('.notes');
-      box.dataset.open = box.dataset.open === '1' ? '0' : '1';
-    });
     el('noteSave').addEventListener('click', saveNote);
     el('note').addEventListener('keydown', (event) => {
       if (event.key === 'Enter') {
@@ -532,21 +611,20 @@
     for (const chip of document.querySelectorAll('#personas button')) {
       chip.addEventListener('click', () => {
         state.cfg.persona = chip.dataset.persona;
-        el('personaSheet').value = chip.dataset.persona;
         paint();
         pushSettings();
         say('تمام، أنا ' + PERSONA_TONE[chip.dataset.persona].replace(/^\S+\s/, ''), chip.dataset.persona);
       });
     }
-    el('personaSheet').addEventListener('change', () => {
-      state.cfg.persona = el('personaSheet').value;
-      paint();
-      pushSettings();
+    el('voiceUrl').addEventListener('change', async () => {
+      await pushSettings();
+      await probeVoice();
     });
-    el('testVoice').addEventListener('click', () => {
+    el('testVoice').addEventListener('click', async () => {
+      await probeVoice();
       say(
         isDesktop()
-          ? 'هذا صوت عزم المحلي، يقرأ ردودك فوق أي برنامج.'
+          ? 'هذا صوت عزم — المستنسخ إن كان خادمك شغالًا، ونايف إن لم يكن.'
           : 'هذا صوت عزم على جهازك، بنفس النبرة.',
         state.cfg.persona
       );
@@ -562,12 +640,7 @@
     });
 
     document.addEventListener('keydown', (event) => {
-      if (event.key === 'Escape') {
-        if (document.body.dataset.sheet === '1') document.body.dataset.sheet = '0';
-        else if (document.querySelector('.notes').dataset.open === '1') {
-          document.querySelector('.notes').dataset.open = '0';
-        } else core.invoke('close_panel');
-      }
+      if (event.key === 'Escape') core.invoke('close_panel');
       if (
         event.key === 'Enter' &&
         !event.shiftKey &&

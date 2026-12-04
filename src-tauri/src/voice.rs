@@ -1,5 +1,9 @@
-/* One «عزم» voice, two surfaces: Windows speaks with the same SAPI voice the
-personal-assistant app uses; the phone falls back to the device's own speech. */
+/* One «عزم» voice, three honest sources: the owner's cloned voice if their own
+sidecar answers, otherwise the same SAPI voice the personal-assistant app uses,
+otherwise the device's own speech. Whatever is used is reported back. */
+
+#[path = "voice_clone.rs"]
+pub mod clone;
 
 #[cfg(windows)]
 #[path = "voice_windows.rs"]
@@ -37,6 +41,30 @@ pub fn is_arabic(text: &str) -> bool {
     ar >= la
 }
 
+/// XTTS language id for a reply, so the clone keeps عزم's own register per script.
+pub fn lang(text: &str) -> &'static str {
+    #[cfg(windows)]
+    {
+        if is_arabic(text) {
+            "ar"
+        } else {
+            "en"
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = text;
+        "en"
+    }
+}
+
+/// Which source actually spoke, and why a fallback happened.
+#[derive(Debug)]
+pub struct Spoken {
+    pub via: &'static str,
+    pub fallback: Option<String>,
+}
+
 pub use imp::{ready, speak};
 
 #[cfg(all(test, windows))]
@@ -57,5 +85,11 @@ mod tests {
         assert_eq!(tone("nashit"), (3, 2));
         assert_eq!(tone("naeis"), (-4, -3));
         assert_eq!(tone("unknown"), tone("rabeen"));
+    }
+
+    #[test]
+    fn the_clone_follows_the_reply_language() {
+        assert_eq!(lang("أبشر، هذا صوتك المستنسخ."), "ar");
+        assert_eq!(lang("Here is your cloned voice."), "en");
     }
 }

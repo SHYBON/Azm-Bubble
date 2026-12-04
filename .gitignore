@@ -21,6 +21,13 @@ secrets.json
 config.json
 note_list.json
 
+# صوت عزم المستنسخ: عيّنات صوته + أوزان الموديل تبقى على الجهاز فقط
+voice/
+*.wav
+*.pth
+*.pt
+*.safetensors
+
 # أدوات محلية ومخرجاتها (لقطاتها فيها شاشة الجهاز — لا تُرفع)
 tools/*.log
 tools/tmp/
@@ -28,3 +35,7 @@ tools/shots/
 tools/diag*/
 tools/preview/
 *.bak
+
+# مخزن بايثون المؤقت
+__pycache__/
+*.pyc

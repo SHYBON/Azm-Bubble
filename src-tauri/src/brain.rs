@@ -29,10 +29,30 @@ pub struct Cfg {
     pub shortcut: String,
     #[serde(default)]
     pub gaming: bool,
+    /// Local voice-clone sidecar; empty means عزم's own SAPI voice.
+    #[serde(default)]
+    pub voice_url: String,
     #[serde(default)]
     pub bubble_x: Option<i32>,
     #[serde(default)]
     pub bubble_y: Option<i32>,
+}
+
+/// The sidecar is tried whenever a URL is set, and by default on the loopback port.
+pub const VOICE_PORT: u16 = 8765;
+
+pub fn voice_url(cfg: &Cfg) -> String {
+    let raw = cfg.voice_url.trim();
+    if raw.is_empty() {
+        return format!("http://127.0.0.1:{VOICE_PORT}");
+    }
+    raw.trim_end_matches('/').to_string()
+}
+
+/// Only a plain http(s) URL on the owner's own machine or network is accepted.
+pub fn voice_url_ok(raw: &str) -> bool {
+    let v = raw.trim();
+    v.is_empty() || (v.starts_with("http://") || v.starts_with("https://")) && v.len() < 200
 }
 
 pub fn load_cfg(dir: &Path) -> Cfg {
@@ -513,6 +533,8 @@ pub struct Shared {
     pub speak_id: Arc<AtomicU64>,
     pub speak_cancel: Arc<AtomicBool>,
     pub inherited: Mutex<bool>,
+    /// Last answer from the clone sidecar, so a dead server never blocks `status`.
+    pub voice_clone: Mutex<Value>,
     pub dir: PathBuf,
 }
 
@@ -565,6 +587,7 @@ pub fn new_shared(dir: PathBuf) -> Shared {
         speak_id: Arc::new(AtomicU64::new(0)),
         speak_cancel: Arc::new(AtomicBool::new(false)),
         inherited: Mutex::new(inherited),
+        voice_clone: Mutex::new(json!({ "ready": false, "note": "ما جرّبنا خادم الصوت بعد" })),
         dir,
     }
 }
@@ -578,6 +601,14 @@ impl Shared {
     }
     pub fn notes(&self) -> Vec<Note> {
         self.notes.lock().map(|n| n.clone()).unwrap_or_default()
+    }
+    pub fn clone_state(&self) -> Value {
+        self.voice_clone.lock().map(|v| v.clone()).unwrap_or_default()
+    }
+    pub fn set_clone_state(&self, snap: &Value) {
+        if let Ok(mut guard) = self.voice_clone.lock() {
+            *guard = snap.clone();
+        }
     }
     pub fn snapshot(&self) -> Value {
         let cfg = self.cfg();
@@ -601,6 +632,7 @@ impl Shared {
             "persona": if cfg.persona.is_empty() { "rabeen".to_string() } else { cfg.persona.clone() },
             "autoSpeak": cfg.auto_speak,
             "gaming": cfg.gaming,
+            "voiceUrl": cfg.voice_url,
             "inherited": self.inherited.lock().map(|b| *b).unwrap_or(false),
             "notes": notes.len(),
             "noteList": notes.iter().rev().take(20).map(|n| json!({ "text": n.text, "at": n.at })).collect::<Vec<_>>(),

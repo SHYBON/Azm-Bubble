@@ -139,6 +139,38 @@ fn register_shortcut(_app: &AppHandle, _shortcut: &str) -> Result<(), String> {
 
 /* ---------------- commands ---------------- */
 
+/// What the bubble can actually speak with right now, including the cloned voice
+/// if the owner's own sidecar answered.
+fn voice_state(state: &Arc<Shared>) -> Value {
+    let clone = state.clone_state();
+    let clone_on = clone["ready"].as_bool().unwrap_or(false);
+    let local = if cfg!(mobile) { "device" } else { "sapi" };
+    let mut out = json!({
+        "ready": clone_on || voice::ready(),
+        "via": if clone_on { "clone" } else if voice::ready() { local } else { "none" },
+        "url": brain::voice_url(&state.cfg()),
+        "clone": clone,
+    });
+    if cfg!(mobile) {
+        out["note"] = json!("النطق على الجوال بصوت الجهاز، لا صوت «عزم» الويندوزي");
+    }
+    out
+}
+
+/// Talks to the sidecar off the panel's thread — a dead server answers in
+/// milliseconds, so the panel never waits on it.
+fn probe_clone(app: &AppHandle, state: &Arc<Shared>) -> Value {
+    let url = brain::voice_url(&state.cfg());
+    let snap = match tokio::runtime::Runtime::new() {
+        Ok(rt) => rt.block_on(voice::clone::probe(&url)),
+        Err(_) => json!({ "ready": false, "note": "azm-clone-rt", "url": url }),
+    };
+    state.set_clone_state(&snap);
+    let out = voice_state(state);
+    let _ = app.emit("azm://voice", out.clone());
+    out
+}
+
 #[tauri::command]
 fn status(app: AppHandle, state: State<'_, Arc<Shared>>) -> Value {
     let mut snap = state.snapshot();
@@ -151,11 +183,7 @@ fn status(app: AppHandle, state: State<'_, Arc<Shared>>) -> Value {
             .unwrap_or(false)
     };
     snap["panelOpen"] = json!(visible);
-    snap["voice"] = json!({
-        "ready": voice::ready(),
-        "via": if cfg!(mobile) { "device" } else { "sapi" },
-        "note": if cfg!(mobile) { "النطق على الجوال بصوت الجهاز، لا صوت «عزم» الويندوزي" } else { "" }
-    });
+    snap["voice"] = voice_state(state.inner());
     snap["capture"] = json!({
         "ready": cfg!(windows),
         "note": if cfg!(windows) { "" } else { "قراءة شاشة الجهاز متاحة على ويندوز فقط — على الجوال أرفق صورة" }
@@ -182,6 +210,7 @@ fn save_settings(
     persona: String,
     auto_speak: bool,
     shortcut: String,
+    voice_url: Option<String>,
     gaming: Option<bool>,
 ) -> Result<Value, String> {
     let previous = state.cfg();
@@ -191,6 +220,10 @@ fn save_settings(
     if brain::is_openai(&base_url) {
         return Err("azm-openai-blocked".into());
     }
+    let voice = voice_url.unwrap_or_else(|| previous.voice_url.clone());
+    if !brain::voice_url_ok(&voice) {
+        return Err("azm-voice-url".into());
+    }
     let next = brain::Cfg {
         base_url: base_url.trim().to_string(),
         model: model.trim().to_string(),
@@ -198,6 +231,7 @@ fn save_settings(
         auto_speak,
         shortcut: shortcut.trim().to_string(),
         gaming: gaming.unwrap_or(previous.gaming),
+        voice_url: voice.trim().to_string(),
         bubble_x: previous.bubble_x,
         bubble_y: previous.bubble_y,
     };
@@ -211,6 +245,13 @@ fn save_settings(
     brain::save_cfg(&state.dir, &next)?;
     if previous.shortcut != next.shortcut {
         register_shortcut(&app, &next.shortcut)?;
+    }
+    if previous.voice_url != next.voice_url {
+        let handle = app.clone();
+        let shared = state.inner().clone();
+        std::thread::spawn(move || {
+            probe_clone(&handle, &shared);
+        });
     }
     Ok(state.snapshot())
 }
@@ -317,7 +358,9 @@ fn speak_now(
     text: &str,
     persona: Option<String>,
 ) -> Result<(), String> {
-    let persona = persona.unwrap_or_else(|| shared.cfg().persona);
+    let cfg = shared.cfg();
+    let persona = persona.unwrap_or_else(|| cfg.persona.clone());
+    let clone_url = brain::voice_url(&cfg);
     let id = shared.speak_id.fetch_add(1, Ordering::AcqRel) + 1;
     shared.speak_cancel.store(false, Ordering::Release);
     let current = shared.speak_id.clone();
@@ -327,15 +370,35 @@ fn speak_now(
     std::thread::Builder::new()
         .name("azm-speak".into())
         .spawn(move || {
-            let out = voice::speak(&text, &persona, id, &current, &cancel);
-            let _ = handle.emit("azm://speaking", json!({ "on": false }));
-            if let Err(err) = out {
-                let _ = handle.emit("azm://error", json!({ "m": format!("النطق: {err}") }));
+            let out = voice::speak(&text, &persona, &clone_url, id, &current, &cancel);
+            match out {
+                Ok(spoken) => {
+                    // The panel shows which source actually spoke, and why we fell back.
+                    let _ = handle.emit(
+                        "azm://speaking",
+                        json!({ "on": false, "via": spoken.via, "fallback": spoken.fallback }),
+                    );
+                    if let Some(reason) = spoken.fallback {
+                        let _ = handle.emit(
+                            "azm://notice",
+                            json!({ "m": format!("صوتك المستنسخ ما رّد ({reason}) — نطقتُ بنايف.") }),
+                        );
+                    }
+                }
+                Err(err) => {
+                    let _ = handle.emit("azm://speaking", json!({ "on": false }));
+                    let _ = handle.emit("azm://error", json!({ "m": format!("النطق: {err}") }));
+                }
             }
         })
         .map_err(|_| "azm-thread")?;
     let _ = app.emit("azm://speaking", json!({ "on": true }));
     Ok(())
+}
+
+#[tauri::command]
+fn voice_probe(app: AppHandle, state: State<'_, Arc<Shared>>) -> Value {
+    probe_clone(&app, state.inner())
 }
 
 #[tauri::command]
@@ -512,6 +575,7 @@ pub fn run() {
             speak_text,
             stop_speak,
             stop_turn,
+            voice_probe,
             ask
         ])
         .setup(|app| {
@@ -520,6 +584,15 @@ pub fn run() {
             let shared = Arc::new(brain::new_shared(dir));
             let handle = app.handle().clone();
             app.manage(shared.clone());
+
+            // Know the truth about the cloned voice before the panel opens.
+            {
+                let boot = handle.clone();
+                let owner = shared.clone();
+                std::thread::spawn(move || {
+                    probe_clone(&boot, &owner);
+                });
+            }
 
             if let Some(b) = bubble(&handle) {
                 let cfg = shared.cfg();

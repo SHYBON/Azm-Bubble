@@ -1,4 +1,4 @@
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use windows::core::HSTRING;
 use windows::Win32::Foundation::RPC_E_CHANGED_MODE;
@@ -10,6 +10,8 @@ use windows::Win32::System::Com::{
     CoCreateInstance, CoInitializeEx, CoTaskMemFree, CoUninitialize, CLSCTX_ALL,
     COINIT_APARTMENTTHREADED,
 };
+
+use super::Spoken;
 
 /// The voice «عزم» already has in the personal-assistant app.
 const NAAYF: &str = "MSTTS_V110_arSA_NaayfM";
@@ -96,14 +98,82 @@ pub fn ready() -> bool {
     open("rabeen", &[NAAYF, DAVID]).is_ok()
 }
 
+fn superseded(request: u64, current: &AtomicU64, cancel: &AtomicBool) -> bool {
+    cancel.load(Ordering::Acquire) || current.load(Ordering::Acquire) != request
+}
+
+/// The owner's cloned voice: sidecar generates, MCI plays. Any failure returns a
+/// reason so «نايف» can speak instead of the bubble going quiet.
+fn via_clone(
+    text: &str,
+    persona: &str,
+    base: &str,
+    request: u64,
+    current: &AtomicU64,
+    cancel: &AtomicBool,
+) -> Result<(), String> {
+    let bytes = {
+        let runtime = tokio::runtime::Runtime::new().map_err(|_| "azm-clone-rt".to_string())?;
+        let out = runtime.block_on(super::clone::synthesize(
+            base,
+            text,
+            super::lang(text),
+            persona,
+        ));
+        drop(runtime);
+        out?
+    };
+    if superseded(request, current, cancel) {
+        return Err("azm-clone-skipped".into());
+    }
+    super::clone::play(&bytes, request, current, cancel)
+}
+
 /// Speaks on the calling thread; returns when done, skipped, or superseded.
 pub fn speak(
     text: &str,
     persona: &str,
+    clone_url: &str,
     request: u64,
-    current: &std::sync::atomic::AtomicU64,
+    current: &AtomicU64,
     cancel: &AtomicBool,
-) -> Result<(), String> {
+) -> Result<Spoken, String> {
+    let clipped: String = text.chars().take(1400).collect();
+    let clipped = clipped.trim();
+    if clipped.is_empty() {
+        return Ok(Spoken { via: "none", fallback: None });
+    }
+    if superseded(request, current, cancel) {
+        return Ok(Spoken { via: "none", fallback: None });
+    }
+    if !clone_url.is_empty() {
+        return match via_clone(clipped, persona, clone_url, request, current, cancel) {
+            Ok(()) => Ok(Spoken { via: "clone", fallback: None }),
+            Err(reason) if reason == "azm-clone-skipped" => {
+                Ok(Spoken { via: "none", fallback: None })
+            }
+            Err(reason) => match sapi(clipped, persona, request, current, cancel) {
+                Ok(spoke) => Ok(Spoken {
+                    via: if spoke { "sapi" } else { "none" },
+                    fallback: Some(reason),
+                }),
+                Err(tts) => Err(format!("{reason} · {tts}")),
+            },
+        };
+    }
+    let spoke = sapi(clipped, persona, request, current, cancel)?;
+    Ok(Spoken { via: if spoke { "sapi" } else { "none" }, fallback: None })
+}
+
+/// «نايف» for Arabic, the same male register for English. `false` means the turn
+/// was superseded before a word was spoken.
+fn sapi(
+    text: &str,
+    persona: &str,
+    request: u64,
+    current: &AtomicU64,
+    cancel: &AtomicBool,
+) -> Result<bool, String> {
     let _com = Com::new()?;
     let ids: &[&str] = if super::is_arabic(text) {
         &[NAAYF, DAVID]
@@ -111,13 +181,11 @@ pub fn speak(
         &[DAVID, MARK, NAAYF]
     };
     let voice = open(persona, ids)?;
-    let clipped: String = text.chars().take(1400).collect();
-    let clipped = clipped.trim();
-    let xml = HSTRING::from(marked(clipped, persona));
+    let xml = HSTRING::from(marked(text, persona));
     let markup = unsafe { voice.Speak(&xml, SPF_ASYNC.0 as u32, None) };
     if markup.is_err() {
         // Bad prosody markup must never cost the owner his reply.
-        let plain = HSTRING::from(clipped);
+        let plain = HSTRING::from(text);
         unsafe {
             voice
                 .Speak(&plain, (SPF_ASYNC.0 | SPF_IS_NOT_XML.0) as u32, None)
@@ -127,11 +195,11 @@ pub fn speak(
     let skip = HSTRING::new();
     let mut skipped = 0u32;
     loop {
-        if cancel.load(Ordering::Acquire) || current.load(Ordering::Acquire) != request {
+        if superseded(request, current, cancel) {
             unsafe {
                 let _ = voice.Skip(&skip, i32::MAX, &mut skipped);
             }
-            return Ok(());
+            return Ok(false);
         }
         let mut status = SPVOICESTATUS::default();
         let mut bookmark = windows::core::PWSTR::null();
@@ -144,7 +212,7 @@ pub fn speak(
             }
         }
         if status.dwRunningState == SPRS_DONE.0 as u32 {
-            return Ok(());
+            return Ok(true);
         }
         std::thread::sleep(std::time::Duration::from_millis(60));
     }
@@ -180,11 +248,41 @@ mod tests {
     }
 
     #[test]
+    fn a_dead_clone_reports_instead_of_hanging() {
+        let current = std::sync::atomic::AtomicU64::new(7);
+        let cancel = AtomicBool::new(false);
+        // No audio here: only the sidecar leg, so the suite stays silent.
+        assert_eq!(
+            via_clone("مرحبا", "rabeen", "http://127.0.0.1:1", 7, &current, &cancel).unwrap_err(),
+            "azm-clone-off"
+        );
+    }
+
+    #[test]
+    fn a_superseded_turn_silences_itself_without_speaking() {
+        let current = std::sync::atomic::AtomicU64::new(9);
+        let cancel = AtomicBool::new(false);
+        let out = speak("لن تُنطق", "rabeen", "", 4, &current, &cancel).unwrap();
+        assert_eq!(out.via, "none");
+        assert!(out.fallback.is_none());
+    }
+
+    #[test]
     #[ignore = "plays audio through the local Windows voice"]
     fn local_voice_speaks_offline() {
         let current = std::sync::atomic::AtomicU64::new(1);
         let cancel = AtomicBool::new(false);
-        speak("أبشر، هذا صوت عزم من الفقاعة.", "rabeen", 1, &current, &cancel).unwrap();
-        speak("Same tone, English reply.", "rabeen", 1, &current, &cancel).unwrap();
+        assert_eq!(
+            speak("أبشر، هذا صوت عزم من الفقاعة.", "rabeen", "", 1, &current, &cancel)
+                .unwrap()
+                .via,
+            "sapi"
+        );
+        assert_eq!(
+            speak("Same tone, English reply.", "rabeen", "", 1, &current, &cancel)
+                .unwrap()
+                .via,
+            "sapi"
+        );
     }
 }
