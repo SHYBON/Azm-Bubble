@@ -108,7 +108,7 @@
       error: 'خطأ',
     };
     el('statusLine').textContent = words[next] || next;
-    const color = next === 'error' ? 'var(--rose)' : next === 'idle' ? 'var(--lime)' : 'var(--amber)';
+    const color = next === 'error' ? 'var(--rose)' : next === 'idle' ? 'var(--accent)' : 'var(--amber)';
     el('dot').style.background = color;
     el('dot').style.boxShadow = '0 0 8px ' + color;
     el('stop').hidden = next === 'idle' || next === 'error';

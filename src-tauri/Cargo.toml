@@ -1,6 +1,6 @@
 [package]
 name = "azm-bubble"
-version = "0.2.0"
+version = "0.3.0"
 description = "Azm Bubble — ambient desktop assistant (عزم)"
 authors = ["Saleh Al-Atwi"]
 edition = "2021"
