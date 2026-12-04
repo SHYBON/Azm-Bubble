@@ -9,7 +9,7 @@
 ## تنزيل
 
 الجاهز للتركيب في [Releases](https://github.com/SHYBON/Azm-Bubble/releases):
-مثبّت `Azm-Bubble_0.1.0_x64-setup.exe` لويندوز، و`Azm-Bubble_0.1.0_arm64.apk` للهاتف —
+مثبّت `Azm-Bubble_0.2.0_x64-setup.exe` لويندوز، و`Azm-Bubble_0.2.0_arm64.apk` للهاتف —
 موقّع بمفتاح الإصدار، لكنه خارج المتجر، لذا اسمح بتثبيت «تطبيقات من هذا المصدر».
 
 ## ما الذي يفعله
@@ -158,12 +158,14 @@ voice/ · *.wav · *.pth أوزان الموديل وعيّنات الصوت —
 ## البناء — ويندوز
 
 ```bash
-cargo test --lib                          # الجسر، الصوت، الاستنساخ، اللقطة — 24 يمرّ وواحد صوت متروك عمداً
+cargo test --lib                          # الجسر، الصوت، الاستنساخ، اللقطة — 24 يمرّ، واثنان متروكان
+                                          # عمداً: نطق حيّ على السماعة، وstub يفتح منفذًا
 npx @tauri-apps/cli build                 # exe + حزمة NSIS
 ```
 
 المخرجات: `src-tauri/target/release/azm-bubble.exe` ثم
-`src-tauri/target/release/bundle/nsis/Azm Bubble_0.1.0_x64-setup.exe`.
+`src-tauri/target/release/bundle/nsis/Azm Bubble_<version>_x64-setup.exe`. إن كان
+`node_modules/.bin` فارغًا لا يحلّه `npx` — شغّل `npm install` أولًا.
 
 الواجهة تُخدَّم من `ui/` مباشرة بلا خطوة بناء: لا Node ولا حزمة وسائط وقت التشغيل.
 
