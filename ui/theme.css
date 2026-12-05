@@ -42,7 +42,8 @@ html, body {
   inset: 0;
   display: grid;
   place-items: center;
-  cursor: pointer;
+  cursor: grab;
+  touch-action: none;
   /* هالة سماوية خلف الكرة، تُرسم على النافذة لا على الصورة حتى لا تقصها الكمامة */
   background: radial-gradient(circle at 50% 50%, rgba(34, 211, 238, 0.24) 0%, rgba(34, 211, 238, 0.07) 42%, transparent 64%);
 }
@@ -120,6 +121,18 @@ body[data-state="speaking"] .orb i::after {
     inset 0 0 0 1px rgba(255, 255, 255, 0.04);
   overflow: hidden;
 }
+/* حافة تتلوّن وقت ما المحرّك مشغول — نفس لغة الفقاعة، على اللوحة */
+body:not([data-state="idle"]) .app {
+  border-color: rgba(159, 240, 255, 0.5);
+  box-shadow:
+    0 26px 56px rgba(0, 0, 0, 0.7),
+    0 0 34px rgba(90, 170, 230, 0.15),
+    0 0 26px rgba(34, 211, 238, 0.26),
+    inset 0 1px 0 rgba(214, 240, 255, 0.16),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.04);
+}
+body[data-state="error"] .app { border-color: rgba(251, 113, 133, 0.5); }
+body[data-state="listening"] .app { box-shadow: 0 26px 56px rgba(0, 0, 0, 0.7), 0 0 30px rgba(251, 191, 36, 0.24), inset 0 1px 0 rgba(214, 240, 255, 0.16); }
 .app::before {
   /* نجوم ثابتة + شريط ضوء — كلها CSS، بلا صورة ولا إنترنت */
   content: "";
@@ -157,6 +170,18 @@ body[data-state="speaking"] .orb i::after {
   border-bottom: 1px solid var(--hair);
   background: linear-gradient(180deg, rgba(34, 211, 238, 0.12), transparent);
 }
+/* الشريط وقائمة الأرقام مقبدا تحريك على سطح المكتب فقط: الجوال نافذة واحدة ملء الشاشة */
+body[data-platform="desktop"] .bar,
+body[data-platform="desktop"] .rail {
+  cursor: grab;
+  touch-action: none;
+}
+body[data-platform="desktop"] .bar > * { cursor: inherit; }
+body[data-platform="desktop"] .bar button { cursor: pointer; }
+/* السحب جارٍ الآن: اليد تنقبض، ولا تنتقده الأصابع أثناء الحركة */
+body[data-drag="on"] { cursor: grabbing; }
+body[data-drag="on"] * { cursor: grabbing !important; user-select: none; }
+body[data-drag="on"] .orb i { transform: none; }
 .bar .mark {
   width: 22px;
   height: 22px;
@@ -175,7 +200,36 @@ body[data-state="speaking"] .orb i::after {
 }
 .barName { display: flex; flex-direction: column; line-height: 1.25; }
 .barName b { font-size: 13.5px; font-weight: 700; letter-spacing: 0.2px; }
-.barName .st { font-size: 10px; color: var(--ink-2); }
+.barName .st {
+  /* حالة المحرّك كحبّة لا كسطر: تُقرأ بالنظر قبل أن تُقرأ بالنص */
+  align-self: flex-start;
+  margin-top: 3px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--hair);
+  background: var(--accent-soft);
+  color: var(--glow);
+  font-size: 10px;
+  line-height: 1.45;
+}
+body[data-state="listening"] .barName .st,
+body[data-state="screen"] .barName .st,
+body[data-state="reading"] .barName .st,
+body[data-state="thinking"] .barName .st {
+  border-color: rgba(251, 191, 36, 0.5);
+  background: rgba(251, 191, 36, 0.14);
+  color: #ffe1a0;
+}
+body[data-state="speaking"] .barName .st {
+  border-color: rgba(159, 240, 255, 0.55);
+  background: rgba(159, 240, 255, 0.16);
+  color: #dbf8ff;
+}
+body[data-state="error"] .barName .st {
+  border-color: rgba(251, 113, 133, 0.5);
+  background: rgba(251, 113, 133, 0.14);
+  color: #ffc2cc;
+}
 .grow { margin-inline-start: auto; }
 .secTag {
   font-size: 10px;
@@ -370,6 +424,23 @@ input::placeholder, textarea::placeholder { color: var(--ink-3); opacity: 1; }
 }
 .modes button[data-blind="1"] { color: var(--amber); border-color: rgba(251, 191, 36, 0.4); }
 .modes button[hidden] { display: none; }
+
+/* المايك بالضغط: لون مختلف وهو معطّل المحرّك، ونابض أثناء التسجيل — الحالة تُرى */
+#mic[data-arm="idle"] { color: var(--ink-3); border-color: var(--hair-2); }
+#mic[data-arm="ready"] { color: var(--glow); border-color: var(--hair); }
+#mic[data-arm="dead"] { color: var(--amber); border-color: rgba(251, 191, 36, 0.4); }
+#mic.rec {
+  background: linear-gradient(160deg, #ffc9d4, var(--rose) 62%, #d84a63);
+  color: #2b0710;
+  border-color: transparent;
+  font-weight: 700;
+  animation: micbeat 1.1s ease-in-out infinite;
+}
+@keyframes micbeat {
+  0%, 100% { box-shadow: 0 0 0 rgba(251, 113, 133, 0); }
+  50% { box-shadow: 0 0 15px rgba(251, 113, 133, 0.6); }
+}
+@media (prefers-reduced-motion: reduce) { #mic.rec { animation: none; } }
 
 /* بطاقات المهام: أيقونة + اسم + سطر شرح */
 .cards { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
@@ -576,7 +647,8 @@ body[data-state="screen"] .halo i { animation: spin 6s linear infinite; }
 .cap em.live { color: var(--glow); }
 .cap em.dead { color: var(--ink-3); font-weight: 600; }
 .cap em.warn { color: var(--amber); }
-.cap input { position: absolute; opacity: 0; pointer-events: none; }
+/* المفتاح فقط يختفي خلف البَدَلة — حساسية الالتقاط داخل البطاقة نفسها يجب أن تُرى. */
+.cap > input { position: absolute; opacity: 0; pointer-events: none; }
 .sw {
   position: relative;
   width: 34px;
@@ -598,13 +670,32 @@ body[data-state="screen"] .halo i { animation: spin 6s linear infinite; }
   background: #cfe3f5;
   transition: 0.16s;
 }
-.cap input:checked + .sw { background: var(--accent); border-color: transparent; box-shadow: 0 0 12px rgba(34, 211, 238, 0.45); }
-.cap input:checked + .sw::after { inset-inline-start: 17px; background: #041418; }
-.cap input:focus-visible + .sw { outline: 2px solid var(--glow); outline-offset: 2px; }
-.cap.no { cursor: default; opacity: 0.66; }
-.cap.no .sw { background: rgba(255, 255, 255, 0.08); }
-.cap.no em { color: var(--amber); }
+.cap > input:checked + .sw { background: var(--accent); border-color: transparent; box-shadow: 0 0 12px rgba(34, 211, 238, 0.45); }
+.cap > input:checked + .sw::after { inset-inline-start: 17px; background: #041418; }
+.cap > input:focus-visible + .sw { outline: 2px solid var(--glow); outline-offset: 2px; }
 .cap.span2 { grid-column: span 2; }
+
+/* حساسية الالتقاط: سطر كامل داخل البطاقة، والتمرير عليه لا يقلب المفتاح */
+.gain {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-top: 7px;
+  border-top: 1px solid var(--hair-2);
+  font-size: 9.5px;
+  color: var(--ink-2);
+}
+.gain input[type="range"] {
+  flex: 1;
+  min-width: 0;
+  height: 20px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+.gain b { font-family: var(--mono); font-size: 10px; color: var(--glow); min-width: 42px; text-align: center; }
+.gain input:focus-visible { outline: 2px solid var(--glow); outline-offset: 2px; border-radius: 6px; }
+.gain.off { opacity: 0.5; }
 
 /* ---------- الحقول المتقدمة ---------- */
 .adv {

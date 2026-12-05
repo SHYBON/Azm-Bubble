@@ -5,6 +5,11 @@ Serves the owner's cloned voice on 127.0.0.1 only. The model weights and the
 reference recording live outside the git repository, and nothing here is sent
 anywhere: the bubble asks for text, this answers with WAV bytes.
 
+With `pip install faster-whisper` in the same environment the server also becomes
+the microphone's transcriber: POST /listen takes the clip and answers its text, and
+/health reports `stt: true` so the bubble keeps speech on this machine instead of
+sending it to a provider.
+
     python tools/voice-server.py --model D:/AzmVoice/model \
         --reference D:/AzmVoice/reference \
         --ffmpeg D:/AzmVoice/ffmpeg/ffmpeg-master-latest-win64-gpl-shared/bin --port 8765
@@ -25,6 +30,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 MAX_CHARS = 900
+# A pushed-to-talk take is a few seconds of opus; anything past this is a bug, not
+# a sentence, and the bubble already refuses it before uploading.
+MAX_AUDIO = 12_000_000
 SAMPLE_RATE = 24000
 
 # XTTS speaks faster or slower on its own length knob — no resampling pass.
@@ -324,6 +332,67 @@ def render(text: str, lang: str, persona: str) -> bytes:
     return wav_bytes(audio, _SAMPLE_RATE)
 
 
+_WHISPER = None
+_WHISPER_NAME = ""
+_WHISPER_WHY = ""
+# XTTS and whisper on one GPU are fine one after the other, not at once.
+_STT = threading.Lock()
+
+
+def whisper_load(name: str, device: str) -> None:
+    """Loads the transcriber off the request thread.
+
+    /health is polled by the panel, so a cold whisper may never sit in front of it;
+    until this finishes the server honestly answers `stt: false` and the bubble
+    routes the microphone to the provider instead.
+    """
+    global _WHISPER, _WHISPER_WHY
+
+    if not name:
+        _WHISPER_WHY = 'التحويل مطفأ (--whisper "")'
+        return
+    try:
+        from faster_whisper import WhisperModel
+    except ImportError:
+        _WHISPER_WHY = "ما فيه faster-whisper في هذه البيئة — pip install faster-whisper"
+        log(_WHISPER_WHY)
+        return
+    last: Exception | None = None
+    for want in ("cuda", "cpu") if device == "cuda" else (device,):
+        try:
+            _WHISPER = WhisperModel(
+                name, device=want, compute_type="float16" if want == "cuda" else "int8"
+            )
+            log(f"whisper «{name}» جاهز على {want}")
+            return
+        except Exception as err:
+            last = err
+    _WHISPER_WHY = f"«{name}» ما انفتح: {last}"
+    log(_WHISPER_WHY)
+
+
+def whisper_transcribe(blob: bytes, lang: str) -> tuple[str, str, int]:
+    """Bytes in, text out — with the language that was actually spoken.
+
+    The bubble never claims to know whether he said Arabic or English, so whisper
+    detects it and reports the guess back; a mixed reply from the model still gets
+    transcribed in the language it was spoken in.
+    """
+    import time
+
+    if _WHISPER is None:
+        raise RuntimeError(_WHISPER_WHY or "المحوّل ما حمّل بعد")
+    started = time.time()
+    with _STT:
+        segments, info = _WHISPER.transcribe(
+            io.BytesIO(blob), language=lang or None, beam_size=1, vad_filter=True
+        )
+        # `segments` is lazy: consuming it outside the lock would let a second take
+        # decode while XTTS is still writing to the same GPU.
+        text = " ".join(seg.text.strip() for seg in segments if seg.text.strip())
+    return text.strip(), (getattr(info, "language", "") or lang), int((time.time() - started) * 1000)
+
+
 class Handler(BaseHTTPRequestHandler):
     def _send(self, code: int, body: bytes, kind: str) -> None:
         try:
@@ -348,11 +417,17 @@ class Handler(BaseHTTPRequestHandler):
             "referenceSeconds": round(_REF_SECONDS, 2),
             "referenceChunks": len(_REFS),
             "device": _DEVICE,
+            "stt": _WHISPER is not None,
+            "sttModel": _WHISPER_NAME if _WHISPER is not None else "",
+            "sttNote": "" if _WHISPER is not None else _WHISPER_WHY,
             "note": "" if _MODEL is not None else "الموديل ما حمّل",
         }
         self._send(200, json.dumps(body, ensure_ascii=False).encode(), "application/json")
 
     def do_POST(self):  # noqa: N802 - http.server API
+        if self.path.rstrip("/") == "/listen":
+            self.listen_take()
+            return
         if self.path.rstrip("/") != "/say":
             self._send(404, b'{"error":"not-found"}', "application/json")
             return
@@ -372,6 +447,40 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as err:  # the bubble needs a reason, not a stack trace
             log(f"say failed: {err!r}")
             self._send(400, json.dumps({"error": str(err)}).encode(), "application/json")
+
+    def listen_take(self) -> None:
+        """Takes the raw clip the browser recorded and answers with its text."""
+        if _WHISPER is None:
+            self._send(
+                503,
+                json.dumps({"error": _WHISPER_WHY or "no transcriber"}, ensure_ascii=False).encode(),
+                "application/json",
+            )
+            return
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+            if length <= 0:
+                raise ValueError("empty audio")
+            if length > MAX_AUDIO:
+                raise ValueError(f"audio too large: {length} bytes")
+            blob = self.rfile.read(length)
+            hint = (self.headers.get("X-Azm-Lang") or "").strip()
+            text, spoken, ms = whisper_transcribe(blob, hint if hint in ("ar", "en") else "")
+            self._send(
+                200,
+                json.dumps(
+                    {"text": text, "language": spoken, "ms": ms, "bytes": length},
+                    ensure_ascii=False,
+                ).encode(),
+                "application/json",
+            )
+        except Exception as err:
+            log(f"listen failed: {err!r}")
+            self._send(
+                400,
+                json.dumps({"error": str(err)}, ensure_ascii=False).encode(),
+                "application/json",
+            )
 
     def log_message(self, fmt: str, *a: object) -> None:
         log("http " + (fmt % a))
@@ -397,7 +506,7 @@ class Server(ThreadingHTTPServer):
 
 
 def main() -> int:
-    global _REF
+    global _REF, _WHISPER_NAME
 
     ap = argparse.ArgumentParser()
     ap.add_argument("--model", required=True, help="local XTTS-v2 folder with config.json")
@@ -413,6 +522,11 @@ def main() -> int:
         "--ffmpeg",
         default=os.environ.get("AZM_FFMPEG", ""),
         help="folder with FFmpeg shared DLLs — torchcodec needs them to read the reference wav",
+    )
+    ap.add_argument(
+        "--whisper",
+        default=os.environ.get("AZM_WHISPER", "small"),
+        help='faster-whisper size for push-to-talk; "" keeps the microphone off this server',
     )
     args = ap.parse_args()
 
@@ -448,6 +562,11 @@ def main() -> int:
         return 3
 
     load(model_dir, ref, args.device)
+
+    _WHISPER_NAME = args.whisper.strip()
+    threading.Thread(
+        target=whisper_load, args=(_WHISPER_NAME, _DEVICE), name="azm-whisper", daemon=True
+    ).start()
 
     log(f"عزم clone voice · http://{args.host}:{args.port}")
     try:

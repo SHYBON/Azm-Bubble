@@ -47,6 +47,10 @@ pub async fn probe(base: &str) -> Value {
                 "device": device,
                 "label": if device.is_empty() { model.clone() } else { format!("{model} · {device}") },
                 "url": base,
+                // Speech-to-text is a separate promise from the clone: the microphone
+                // is only routed here when the sidecar says it can transcribe.
+                "stt": body["stt"].as_bool().unwrap_or(false),
+                "sttNote": body["sttNote"].as_str().unwrap_or_default(),
             });
             if !snap["ready"].as_bool().unwrap_or(false) {
                 snap["note"] = json!(body["note"].as_str().unwrap_or("الخادم يقول إن الموديل غير جاهز"));

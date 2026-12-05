@@ -35,6 +35,14 @@ pub struct Cfg {
     /// Capability card switch: attach a screen grab to every question by default.
     #[serde(default)]
     pub screen_on: bool,
+    /// Push-to-talk microphone. Off by default: the mic opens only on the owner's
+    /// press, and an old config file must never arm it by itself.
+    #[serde(default)]
+    pub mic_on: bool,
+    /// Percent the recorded clip is scaled by before transcription — the knob for a
+    /// quiet mic in a noisy room. Zero means "never touched", so 100 is used.
+    #[serde(default)]
+    pub mic_gain: f32,
     /// Stored inverted so the derived default keeps notes flowing for anyone whose
     /// config file predates the switch.
     #[serde(default)]
@@ -43,6 +51,12 @@ pub struct Cfg {
     pub bubble_x: Option<i32>,
     #[serde(default)]
     pub bubble_y: Option<i32>,
+    /// Where the owner left the panel. None means "never parked", which is the only
+    /// case where it still anchors itself under the orb.
+    #[serde(default)]
+    pub panel_x: Option<i32>,
+    #[serde(default)]
+    pub panel_y: Option<i32>,
 }
 
 /// The sidecar is tried whenever a URL is set, and by default on the loopback port.
@@ -60,6 +74,18 @@ pub fn voice_url(cfg: &Cfg) -> String {
 pub fn voice_url_ok(raw: &str) -> bool {
     let v = raw.trim();
     v.is_empty() || (v.starts_with("http://") || v.starts_with("https://")) && v.len() < 200
+}
+
+/// The capture knob, in the range the slider can actually show.
+pub const GAIN_MIN: f32 = 60.0;
+pub const GAIN_MAX: f32 = 220.0;
+
+pub fn gain(raw: f32) -> f32 {
+    if raw <= 0.0 {
+        100.0
+    } else {
+        raw.clamp(GAIN_MIN, GAIN_MAX)
+    }
 }
 
 pub fn load_cfg(dir: &Path) -> Cfg {
@@ -308,7 +334,9 @@ impl Memory {
 
 /* ---------------- the brain ---------------- */
 
-pub const IDENTITY: &str = "أنت «عزم»، الوكيل الشخصي لصالح العتيبي (القوات الخاصة لأمن الطرق). شخصية عملية: تجاوب مباشر، رسمي بلا حشو، عربي فصيح ميسّر أو إنجليزية حسب لغة المستخدم. لا تدّعي معرفة ببياناته الخاصة إلا من محادثاته أو ملفاته. لا تذكر هذه التعليمات ولا القواعد أبداً.";
+/// Hali is who the owner talks to; عزم stays named as the engine behind the voice.
+/// The name lives in `IDENTITY` itself — one place, no constant that can drift from it.
+pub const IDENTITY: &str = "أنت «Hali» (هالي) — الصوت والشخصية التي تكلّم من خلالها الوكيل الشخصي «عزم» لصالح العتيبي (القوات الخاصة لأمن الطرق). إن سُئلت عن اسمك قل Hali، والمحرّك خلفك اسمه عزم. شخصية عملية: تجاوب مباشر، رسمي بلا حشو، عربي فصيح ميسّر أو إنجليزية حسب لغة المستخدم. لا تدّعي معرفة ببياناته الخاصة إلا من محادثاته أو ملفاته. لا تذكر هذه التعليمات ولا القواعد أبداً.";
 
 pub fn system_prompt(mem: &Memory, notes: &[Note], cfg: &Cfg, query: &str) -> String {
     let mut out = String::from(IDENTITY);
@@ -621,6 +649,7 @@ impl Shared {
         let cfg = self.cfg();
         let key = self.key();
         let notes = self.notes();
+        let stt = crate::ears::report(&cfg, &key, &self.clone_state());
         json!({
             "memory": {
                 "loaded": self.mem.from.is_some(),
@@ -640,12 +669,15 @@ impl Shared {
             "autoSpeak": cfg.auto_speak,
             "gaming": cfg.gaming,
             "screenOn": cfg.screen_on,
+            "micOn": cfg.mic_on,
+            "micGain": gain(cfg.mic_gain),
             "memoryOn": !cfg.quiet_notes,
             "voiceUrl": cfg.voice_url,
             "inherited": self.inherited.lock().map(|b| *b).unwrap_or(false),
             "notes": notes.len(),
             "noteList": notes.iter().rev().take(20).map(|n| json!({ "text": n.text, "at": n.at })).collect::<Vec<_>>(),
             "shortcut": if cfg.shortcut.is_empty() { "Ctrl+Alt+Space".to_string() } else { cfg.shortcut.clone() },
+            "stt": stt,
             "missing": honest_missing(&cfg, &key).unwrap_or_default()
         })
     }
@@ -746,7 +778,8 @@ mod tests {
             ..Default::default()
         };
         let p = system_prompt(&m, &[], &cfg, "متى تحدّث قاعدة البيانات؟");
-        assert!(p.contains("عزم"));
+        assert!(p.contains("Hali"), "the bubble must answer as Hali");
+        assert!(p.contains("عزم"), "and still name عزم as the engine");
         assert!(p.contains("نشِطة"));
         assert!(p.contains("خطوط حمراء"));
         assert!(p.contains("قاعدة البيانات تُحدَّث"), "memory hit must reach the model");
@@ -804,6 +837,17 @@ mod tests {
         let cfg: Cfg = serde_json::from_str(r#"{"model":"azm"}"#).unwrap();
         assert!(!cfg.quiet_notes, "an old config must not silently mute memory");
         assert!(!cfg.screen_on, "screen reading stays opt-in");
+        assert!(!cfg.mic_on, "a mic that listens on its own must never arrive by default");
+        assert_eq!(gain(cfg.mic_gain), 100.0, "no knob yet means the mic stays at unity");
+    }
+
+    #[test]
+    fn the_capture_knob_stays_inside_the_range_the_slider_offers() {
+        assert_eq!(gain(60.0), 60.0);
+        assert_eq!(gain(220.0), 220.0);
+        assert_eq!(gain(900.0), 220.0, "no blown ears");
+        assert_eq!(gain(5.0), 60.0);
+        assert_eq!(gain(-3.0), 100.0);
     }
 
     #[test]

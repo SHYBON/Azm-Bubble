@@ -40,9 +40,9 @@
 
   // بنية اللوحة: قائمة جانبية برقم، والاسم والعنوان يظهرون في الشريط
   const SECTIONS = {
-    home: { n: '٠١', name: 'الرئيسية', title: 'فقاعة عائمة فوق شاشتك.' },
-    voice: { n: '٠٢', name: 'الصوت', title: 'صوتك أنت، لا صوت افتراضي.' },
-    tasks: { n: '٠٣', name: 'المهام', title: 'تشير عليها، عزم يسأل عنها.' },
+    home: { n: '٠١', name: 'الرئيسية', title: 'فقاعة Hali فوق شاشتك.' },
+    voice: { n: '٠٢', name: 'الصوت', title: 'صوت Hali: صوتك أنت، لا صوت افتراضي.' },
+    tasks: { n: '٠٣', name: 'المهام', title: 'تشير عليها، Hali يسأل عنها.' },
     memory: { n: '٠٤', name: 'الذاكرة', title: 'يذكر ما تخبّره له.' },
     setup: { n: '٠٥', name: 'الإعدادات', title: 'مزوّدك ومفتاحك، على جهازك.' },
   };
@@ -80,6 +80,8 @@
       gaming: false,
       screenOn: false,
       memoryOn: true,
+      micOn: false,
+      micGain: 100,
       shortcut: 'Ctrl+Alt+Space',
     },
     screen: false,
@@ -109,8 +111,8 @@
   function setState(next) {
     document.body.dataset.state = next;
     const words = {
-      idle: 'جاهز',
-      listening: 'يستمع',
+      idle: 'المحرّك عزم — جاهز',
+      listening: 'يسمعك الآن…',
       screen: 'يمسك شاشتك',
       reading: 'يقرأ الصورة',
       thinking: 'يحلل',
@@ -191,6 +193,200 @@
     deviceSpeak(text, persona || state.cfg.persona);
   }
 
+  /* ---------------- push-to-talk ---------------- */
+
+  // التسجيل يعمل بالضغط فقط: لا مستمع في الخلفية، ولا عيّنة تبقى في الذاكرة بعد الإرسال.
+  const ears = { stream: null, rec: null, nodes: null, chunks: [], mime: '', started: 0, cap: null, cancelled: false };
+
+  const EAR_SAY = {
+    'azm-mic-off': 'بطاقة «المايك» مطفأة — فعّلها من الإعدادات.',
+    'azm-ear-none': 'لا محرّك تحويل جاهز: شغّل خادم الصوت أو اضبط مفتاح Groq.',
+    'azm-ear-off': 'خادم الصوت المحلي مطفأ الآن — ردّ على نفسه أو استبدله.',
+    'azm-ear-silent': 'ما سمع المحرّك كلامًا — قرّب المايك أو ارفع الحساسية.',
+    'azm-ear-empty': 'لم يصل صوت إلى المحرّك.',
+    'azm-ear-large': 'التسجيل أطول مما يحمله المحرّك.',
+    'azm-ear-b64': 'تلف التسجيل وهو يُقرأ — اضغط وسجّل مقطعًا أقصر.',
+    'azm-ear-503': 'خادم صوتك يقول إن المحوّل عنده مطفأ — شغّله بـ faster-whisper.',
+    'azm-ear-413': 'التسجيل كبير جدًا للمزوّد.',
+    'azm-ear-401': 'المزوّد رفض المفتاح.',
+    'azm-ear-403': 'المزوّد يمنع هذا المسار.',
+    'azm-ear-429': 'المزوّد مكدّس الآن — أعد المحاولة بعد لحظة.',
+  };
+
+  function earSay(code) {
+    const raw = String(code || '').replace(/^Error:\s*/, '').trim();
+    if (EAR_SAY[raw]) return EAR_SAY[raw];
+    const status = raw.match(/azm-ear-(\d{3})/);
+    if (status) return 'المزوّد ردّ ' + status[1] + ' على طلب التحويل.';
+    if (raw.indexOf('azm-ear-') === 0) return 'التحويل الصوتي: ' + raw;
+    return raw || 'سبب غير معروف';
+  }
+
+  const engineName = (via) => (via === 'sidecar' ? 'خادم صوتك المحلي' : via === 'groq' ? 'Groq whisper' : '');
+
+  function toBase64(blob) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error('azm-ear-empty'));
+      reader.onload = () => resolve(String(reader.result || '').split(',').pop());
+      reader.readAsDataURL(blob);
+    });
+  }
+
+  function dropMic() {
+    clearTimeout(ears.cap);
+    // stop() يُخرج آخر قطعة ثم يستدعي onstop، فلا تقطع المخزن قبل التسليم.
+    if (ears.rec && ears.rec.state !== 'inactive') {
+      try { ears.rec.stop(); } catch (error) { /* already closed */ }
+    }
+    if (ears.stream) for (const track of ears.stream.getTracks()) track.stop();
+    if (ears.nodes && ears.nodes.ctx) ears.nodes.ctx.close().catch(() => {});
+    ears.stream = null;
+    ears.rec = null;
+    ears.nodes = null;
+    paintMic();
+  }
+
+  function cancelMic() {
+    ears.cancelled = true;
+    dropMic();
+  }
+
+  function paintMic() {
+    const btn = el('mic');
+    if (!btn) return;
+    const stt = state.cfg.stt || {};
+    const armed = isDesktop() && !!state.cfg.micOn;
+    btn.hidden = !armed;
+    const recording = !!ears.stream;
+    btn.dataset.arm = recording ? 'ready' : armed ? (stt.ready ? 'ready' : 'dead') : 'idle';
+    btn.classList.toggle('rec', recording);
+    btn.textContent = recording ? '⏹ أرسل' : '🎙 تكلّم';
+    btn.title = recording
+      ? 'انتهيت؟ اضغط لتحويل كلامك إلى سؤال'
+      : !armed
+        ? 'فعّل المايك من بطاقات الإعدادات'
+        : !stt.ready
+          ? 'لا محرّك تحويل جاهز — ' + (stt.note || '')
+          : 'اضغط وتكلّم — ' + engineName(stt.via);
+  }
+
+  async function toggleMic() {
+    if (ears.stream) {
+      dropMic();
+      setState('idle');
+      return;
+    }
+    const stt = state.cfg.stt || {};
+    if (!state.cfg.micOn) {
+      showSection('setup');
+      toast('المايك مطفأ من بطاقة «المايك».', 'bad');
+      line('note', EAR_SAY['azm-mic-off']);
+      return;
+    }
+    if (!isDesktop()) return;
+    if (!stt.ready) {
+      showSection('setup');
+      toast(earSay('azm-ear-none'), 'bad');
+      line('note', (stt.note || earSay('azm-ear-none')));
+      return;
+    }
+    if (state.busy) {
+      line('note', 'أنا منشغل بردّ — اضغط «إيقاف» أولًا.');
+      return;
+    }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) {
+      line('note', 'الويبفيو هذا لا يعطي ميكروفونًا — حدّث WebView2 من إعدادات ويندوز.');
+      return;
+    }
+    let stream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true },
+      });
+    } catch (error) {
+      const blocked = error && /denied|notallowed|permission/i.test(error.name + ' ' + error.message);
+      line(
+        'note',
+        blocked
+          ? 'ويندوز يمنع التطبيق من المايك: الإعدادات ← الخصوصية ← الميكروفون.'
+          : 'المايك ما فتح: ' + ((error && error.name) || error)
+      );
+      toast(blocked ? 'المايك محجوب بإعدادات الخصوصية.' : 'المايك ما فتح.', 'bad');
+      return;
+    }
+    ears.mime = ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus', 'audio/mp4']
+      .find((type) => window.MediaRecorder.isTypeSupported(type)) || '';
+    ears.chunks = [];
+    ears.started = Date.now();
+    let source = stream;
+    if (window.AudioContext || window.webkitAudioContext) {
+      // الحساسية تضاعف مستوى الإشارة قبل أن تتحول إلى سؤال — مقبض حقيقي لا زينة.
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const shaper = ctx.createGain();
+      shaper.gain.value = Math.max(0.6, Math.min(2.2, (state.cfg.micGain || 100) / 100));
+      const out = ctx.createMediaStreamDestination();
+      ctx.createMediaStreamSource(stream).connect(shaper);
+      shaper.connect(out);
+      ears.nodes = { ctx, shaper };
+      source = out.stream;
+    }
+    try {
+      ears.rec = ears.mime ? new MediaRecorder(source, { mimeType: ears.mime }) : new MediaRecorder(source);
+    } catch (error) {
+      line('note', 'المسجّل لا يقبل صيغة الصوت هذه: ' + ((error && error.name) || error));
+      if (ears.nodes) ears.nodes.ctx.close().catch(() => {});
+      ears.nodes = null;
+      for (const track of stream.getTracks()) track.stop();
+      return;
+    }
+    ears.stream = stream;
+    ears.rec.ondataavailable = (event) => {
+      if (event.data && event.data.size) ears.chunks.push(event.data);
+    };
+    ears.rec.onstop = deliver;
+    ears.rec.start();
+    ears.cap = setTimeout(() => {
+      if (ears.stream) dropMic();
+    }, 45000);
+    setState('listening');
+    paintMic();
+    toast('أسجل — تكلّم، ثم اضغط «أرسل».');
+  }
+
+  async function deliver() {
+    const blob = new Blob(ears.chunks, { type: ears.mime || 'audio/webm' });
+    const seconds = Math.max(0.4, (Date.now() - ears.started) / 1000);
+    ears.chunks = [];
+    if (ears.cancelled) {
+      ears.cancelled = false;
+      setState('idle');
+      line('note', 'ألغيت التسجيل — لم أرسل شيئًا.');
+      return;
+    }
+    setState('thinking');
+    if (blob.size < 200) {
+      setState('idle');
+      line('note', 'المقطع كان صامتًا أو أقصر من أن يُقرأ — جرّب «' + Math.round(seconds * 10) / 10 + 'ث»؟');
+      return;
+    }
+    try {
+      const out = await core.invoke('listen', { audio: await toBase64(blob), mime: ears.mime || 'audio/webm' });
+      const text = String(out.text || '').trim();
+      setState('idle');
+      if (!text) {
+        line('note', 'المحرّك رّد بلا كلام (' + engineName(out.via) + ').');
+        return;
+      }
+      line('note', 'سمعتُ ' + Math.round(seconds) + 'ث بـ' + engineName(out.via) + ': ' + text);
+      await ask(text, state.screen);
+    } catch (error) {
+      setState('idle');
+      line('note', earSay(error));
+      toast(earSay(error), 'bad');
+    }
+  }
+
   /* ---------------- paint ---------------- */
 
   function stat(ok, big, small, fallback) {
@@ -209,7 +405,7 @@
       return 'نايف (Naayf) المحلي: ' + (clone.note || 'خادم الصوت المستنسخ ما رّد — شغّله لتسمع صوتك.');
     }
     if (window.speechSynthesis) {
-      return 'عزم يقرأ على صوت جهازك الآن — ما فيه نايف ولا خادم استنساخ على هذا الجهاز.';
+      return 'Hali يقرأ على صوت جهازك الآن — ما فيه نايف ولا خادم استنساخ على هذا الجهاز.';
     }
     return 'ما فيه مصدر صوت محلي جاهز — شغّل خادم الاستنساخ أو ثبّت صوتًا عربيًا في النظام.';
   }
@@ -295,10 +491,24 @@
     const stt = state.cfg.stt || {};
     const sttNote = el('capSttNote');
     if (sttNote) {
-      sttNote.textContent = stt.ready ? 'يعمل' : 'غير مفعّل — ' + (stt.note || 'لا ميكروفون في هذه النسخة');
-      sttNote.classList.toggle('live', !!stt.ready);
-      sttNote.classList.toggle('warn', !stt.ready);
+      const engine = engineName(stt.via);
+      sttNote.textContent = !state.cfg.micOn
+        ? 'متوقف · الزر مخفي حتى تفتحه'
+        : stt.ready
+          ? 'يعمل · ' + engine + ' — اضغط وتكلّم'
+          : 'المايك مفتوح لكن ' + (stt.note || 'لا محرّك تحويل');
+      sttNote.classList.toggle('live', !!state.cfg.micOn && !!stt.ready);
+      sttNote.classList.toggle('dead', !state.cfg.micOn);
+      sttNote.classList.toggle('warn', !!state.cfg.micOn && !stt.ready);
     }
+    const gain = el('micGain');
+    if (gain) {
+      gain.value = String(state.cfg.micGain || 100);
+      gain.disabled = !state.cfg.micOn;
+      el('gainVal').textContent = Math.round(state.cfg.micGain || 100) + '٪';
+      el('gainRow').classList.toggle('off', !state.cfg.micOn);
+    }
+    paintMic();
   }
 
   function paint() {
@@ -342,7 +552,7 @@
     );
     const voice = state.cfg.voice || {};
     const clone = voice.clone || {};
-    const viaName = { clone: 'مستنسخ', sapi: 'NAAYF', device: 'جهاز' }[voice.via] || '—';
+    const viaName = { clone: 'مستنسخ', file: 'ملف', sapi: 'NAAYF', device: 'جهاز' }[voice.via] || '—';
     el('statVoice').innerHTML = voice.ready
       ? stat(true, viaName, voice.via === 'clone' ? clone.label || 'صوتك من عيّناتك'
         : voice.via === 'sapi' ? 'عربي + إنجليزي بنفس النبرة'
@@ -375,6 +585,8 @@
         voiceUrl: el('voiceUrl').value,
         gaming: state.cfg.gaming,
         screenOn: !!state.cfg.screenOn,
+        micOn: !!state.cfg.micOn,
+        micGain: Number(state.cfg.micGain) || 100,
         quietNotes: !state.cfg.memoryOn,
       });
       state.cfg = Object.assign(state.cfg, next);
@@ -467,6 +679,7 @@
   /* ---------------- boot ---------------- */
 
   async function boot() {
+    let greeted = false;
     seedPresets();
     showSection(document.body.dataset.sec || 'home');
 
@@ -483,11 +696,16 @@
     const call = hot.active === false
       ? ''
       : '<br />نادِ من أي برنامج: ' + keys;
+    const ear = state.cfg.stt || {};
+    const shout = state.cfg.micOn && ear.ready
+      ? '<br />بستناك تضغط 🎙 وتنادي على Hali'
+      : '';
     log.innerHTML = isDesktop()
-      ? '<div class="msg empty"><b>عزم فوق شاشتك</b>اكتب سؤالك، أو فعّل «شاشة» ليسأل عن اللي قدامك، أو اختر مهمة من القسم الثالث.' +
+      ? '<div class="msg empty"><b>Hali فوق شاشتك · المحرّك عزم</b>اكتب سؤالك أو اضغط الميكروفون، أو فعّل «شاشة» ليسأل عن اللي قدامك، أو اختر مهمة من القسم الثالث.' +
         call +
+        shout +
         '</div>'
-      : '<div class="msg empty"><b>عزم معك</b>اكتب سؤالك، أو أرفق «صورة» وسألك عنها، أو اختر مهمة جاهزة.<br />النطق بصوت جهازك، بنفس نبرة سطح المكتب.</div>';
+      : '<div class="msg empty"><b>Hali معك</b>اكتب سؤالك، أو أرفق «صورة» وسألك عنها، أو اختر مهمة جاهزة.<br />النطق بصوت جهازك، بنفس نبرة سطح المكتب.</div>';
 
     await Promise.all([
       evt.listen('azm://status', ({ payload }) => {
@@ -550,8 +768,18 @@
         state.cfg.voice = payload;
         paint();
       }),
+      evt.listen('azm://stt', ({ payload }) => {
+        if (!payload) return;
+        state.cfg.stt = payload;
+        paint();
+      }),
       evt.listen('azm://visibility', ({ payload }) => {
-        if (payload && payload.open) setTimeout(() => input.focus(), 60);
+        if (!payload || !payload.open) return;
+        setTimeout(() => input.focus(), 60);
+        // الترحيب يُسمَع مرة في الجلسة، ويُشغَّل كملف جاهز لا باستدعاء محرك.
+        if (greeted || !isDesktop() || !state.cfg.autoSpeak) return;
+        greeted = true;
+        core.invoke('say_line', { line: 'welcome' }).catch(() => {});
       }),
     ]);
 
@@ -574,6 +802,7 @@
       line('note', 'حفظت. ' + (state.cfg.missing || 'كل شي جاهز.'));
     });
     el('stop').addEventListener('click', () => {
+      if (ears.stream) cancelMic();
       core.invoke('stop_turn');
       if (window.speechSynthesis) window.speechSynthesis.cancel();
       busy(false);
@@ -581,6 +810,21 @@
     el('screen').addEventListener('click', () => {
       state.screen = !state.screen;
       paint();
+    });
+    el('mic').addEventListener('click', () => toggleMic());
+    el('gainRow').addEventListener('click', (event) => event.stopPropagation());
+    el('gainRow').addEventListener('pointerdown', (event) => event.stopPropagation());
+    el('micGain').addEventListener('input', () => {
+      state.cfg.micGain = Number(el('micGain').value) || 100;
+      el('gainVal').textContent = Math.round(state.cfg.micGain) + '٪';
+      // التسجيل مفتوح الآن؟ اضبط المستوى فورًا بدل انتظار المقطع التالي.
+      if (ears.nodes && ears.nodes.shaper) {
+        ears.nodes.shaper.gain.value = Math.max(0.6, Math.min(2.2, state.cfg.micGain / 100));
+      }
+    });
+    el('micGain').addEventListener('change', () => {
+      pushSettings();
+      line('note', 'حساسية الالتقاط ' + Math.round(state.cfg.micGain) + '٪ — تُطبَّق على كل تسجيل بعد الآن.');
     });
     el('speak').addEventListener('click', () => {
       state.cfg.autoSpeak = !state.cfg.autoSpeak;
@@ -619,6 +863,10 @@
       capGaming: () => {
         state.cfg.gaming = el('capGaming').checked;
       },
+      capStt: () => {
+        state.cfg.micOn = el('capStt').checked;
+        if (!state.cfg.micOn && ears.stream) cancelMic();
+      },
     };
     for (const id in CAPS) {
       el(id).addEventListener('change', async () => {
@@ -651,7 +899,7 @@
         const task = state.pendingTask;
         state.pendingTask = null;
         if (task) runTask(task, { skipPicker: true });
-        else line('note', 'أرفقتها — اسأل عزم عنها الآن.');
+        else line('note', 'أرفقتها — اسأل Hali عنها الآن.');
       };
       reader.readAsDataURL(file);
     });
@@ -691,8 +939,8 @@
       await probeVoice();
       say(
         isDesktop()
-          ? 'هذا صوت عزم — المستنسخ إن كان خادمك شغالًا، ونايف إن لم يكن.'
-          : 'هذا صوت عزم على جهازك، بنفس النبرة.',
+          ? 'هذا صوت Hali — المستنسخ من عيّناتك إن كان خادمك شغالًا، ونايف إن لم يكن.'
+          : 'هذا صوت Hali على جهازك، بنفس النبرة.',
         state.cfg.persona
       );
     });
@@ -707,7 +955,14 @@
     });
 
     document.addEventListener('keydown', (event) => {
-      if (event.key === 'Escape') core.invoke('close_panel');
+      if (event.key === 'Escape') {
+        if (ears.stream) {
+          cancelMic();
+          setState('idle');
+          return;
+        }
+        core.invoke('close_panel');
+      }
       if (
         event.key === 'Enter' &&
         !event.shiftKey &&
@@ -719,6 +974,16 @@
     });
 
     if (window.speechSynthesis) window.speechSynthesis.onvoiceschanged = () => paint();
+
+    // اللوحة تفتح حيث تركها صاحبها: الشريط وقائمة الأرقام كلاهما مقبض تحريك،
+    // والأزرار فوقهما تبقى أزرارًا لأن السحب يتخطّاها. وعلى الجوال النافذة واحدة
+    // وملء الشاشة، فلا معنى لمقبض تحريك هناك.
+    if (isDesktop()) {
+      window.makeDraggable(el('barHandle'), 'panel');
+      window.makeDraggable(el('rail'), 'panel');
+    } else {
+      el('barHandle').removeAttribute('title');
+    }
 
     setTimeout(() => input.focus(), 120);
   }

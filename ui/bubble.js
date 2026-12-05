@@ -19,8 +19,8 @@
   async function boot() {
     if (!core) return;
     try {
-      const st = await core.invoke('status');
-      setState(st.missing ? 'idle' : 'idle');
+      await core.invoke('status');
+      setState('idle');
     } catch (error) {
       setState('error');
     }
@@ -34,34 +34,8 @@
     });
   }
 
-  // A short press opens the panel; holding the orb hands it to the OS drag loop.
-  let held = null;
-  let moved = false;
-
-  orb.addEventListener('pointerdown', () => {
-    moved = false;
-    setState('listening');
-    held = setTimeout(() => {
-      moved = true;
-      core && core.invoke('start_drag');
-    }, 190);
-  });
-
-  const release = () => {
-    if (held) {
-      clearTimeout(held);
-      held = null;
-    }
-    if (!moved && core) core.invoke('toggle_panel');
-    setState('idle');
-  };
-
-  orb.addEventListener('pointerup', release);
-  orb.addEventListener('pointercancel', () => {
-    if (held) clearTimeout(held);
-    held = null;
-    setState('idle');
-  });
+  // السحب يبدأ فورًا من أي نقطة في الفقاعة، والضغط الذي لا يتحرك هو نفسه من يفتح اللوحة.
+  window.makeDraggable(orb, 'bubble', () => core && core.invoke('toggle_panel'));
 
   boot();
 })();

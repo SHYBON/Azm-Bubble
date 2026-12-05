@@ -9,11 +9,11 @@
   <body data-state="idle" data-sec="home" data-platform="desktop">
     <div class="app">
       <!-- شريط النافذة: الهوية + الحالة + القسم الحالي -->
-      <header class="bar">
+      <header class="bar" id="barHandle" title="اسحب من هنا لتحريك اللوحة">
         <span class="mark"><i id="dot"></i></span>
         <div class="barName">
-          <b>إيقاد</b>
-          <span class="st" id="statusLine">جاهز</span>
+          <b>Hali · إيقاد</b>
+          <span class="st" id="statusLine">المحرّك عزم — جاهز</span>
         </div>
         <span class="grow"></span>
         <span class="secTag" id="sectionName">الرئيسية</span>
@@ -46,8 +46,8 @@
             <section data-sec="home">
               <div class="hero">
                 <div class="halo"><i></i></div>
-                <h3>أهلاً، رجعنا.</h3>
-                <p>عزم يسمعك — اسأله هنا، أو خذ ما في شاشتك وسأجيب عنه.</p>
+                <h3>أهلاً بعودتك، أنا Hali.</h3>
+                <p>المحرّك خلف صوتي «عزم»: اسأله هنا، أو اضغط الميكروفون وتكلّم، أو خذ ما في شاشتك وأسأله عنه.</p>
                 <button class="cta" id="startChat">↖ ابدأ المحادثة</button>
               </div>
               <div class="grid2">
@@ -76,8 +76,8 @@
                 <div class="row">
                   <label>أو اضغط الفقاعة</label>
                   <p class="hint">
-                    ضغطة على الفقاعة تفتح اللوحة، وضغطة ثانية تغلقها. التنشيط بكلمة «عزم» غير مفعّل
-                    في هذه النسخة — لا زر وهمي.
+                    ضغطة على الفقاعة تفتح اللوحة، وضغطة ثانية تغلقها. ما فيه مستمع دائم: أنا أُنشَّط
+                    بالاختصار العام أو بزرّ الميكروفون، ولا شيء ينصت في الخلفية.
                   </p>
                 </div>
               </div>
@@ -99,12 +99,13 @@
                 <input id="voiceUrl" placeholder="http://127.0.0.1:8765" />
               </div>
               <div class="acts">
-                <button id="speak" title="يقرأ الرد بصوت عزم">🔊 اقرأ الرد</button>
+                <button id="speak" title="يقرأ الرد بصوت Hali">🔊 اقرأ الرد</button>
                 <button id="testVoice">جرّب الصوت</button>
               </div>
               <p class="fine">
                 الأولوية لصوتك المستنسخ من عيّناتك، ثم نايف (Naayf) نفسه في المساعد الشخصي، ثم صوت
-                الجهاز — والمصدر المستخدم يُكتب فوق بصراحة.
+                الجهاز — والمصدر المستخدم يُكتب فوق بصراحة. الترحيب والجاهزية عبارتان محفوظتان
+                كملف صوتي، يُشغَّل مباشرة بلا استدعاء محرك.
               </p>
             </section>
 
@@ -191,14 +192,22 @@
                   </span>
                   <input type="checkbox" id="capGaming" /><span class="sw"></span>
                 </label>
-                <label class="cap no span2">
+                <label class="cap span2">
                   <i class="ic">🎙</i>
                   <span>
-                    <b>التنشيط بالصوت</b>
-                    <small>ينادي «عزم» ويصغي — يحتاج ميكروفونًا وتعرّف كلام، ولا الاثنين في هذه النسخة.</small>
-                    <em id="capSttNote">غير مفعّل — لا زر وهمي</em>
+                    <b>المايك: اضغط وتكلّم</b>
+                    <small>
+                      تضغط زر الميكروفون، تتكلم، وينقلب كلامك سؤالًا. ما فيه مستمع دائم ولا كلمة
+                      تنشيط في الخلفية — الاسم «Hali» يُنادى بالضغط، لا بالانتظار.
+                    </small>
+                    <em id="capSttNote">—</em>
                   </span>
-                  <input type="checkbox" id="capStt" disabled /><span class="sw"></span>
+                  <input type="checkbox" id="capStt" /><span class="sw"></span>
+                  <div class="gain" id="gainRow">
+                    <label for="micGain">حساسية الالتقاط</label>
+                    <input type="range" id="micGain" min="60" max="220" step="10" value="100" />
+                    <b id="gainVal">100٪</b>
+                  </div>
                 </label>
               </div>
 
@@ -241,11 +250,20 @@
       <footer class="composer">
         <div class="modes">
           <button id="screen" class="desktop-only" title="يلتقط شاشتك ويرسلها مع سؤالك">🖥 شاشة</button>
-          <button id="attachBtn" title="صورة من جهازك يسأل عنها عزم">🖼 صورة</button>
+          <button id="attachBtn" title="صورة من جهازك يسأل عنها Hali">🖼 صورة</button>
+          <button
+            id="mic"
+            class="desktop-only"
+            title="اضغط وتكلّم — يتحول كلامك إلى سؤال"
+            data-arm="off"
+            hidden
+          >
+            🎙 تكلّم
+          </button>
           <button id="stop" hidden>⏹ إيقاف</button>
         </div>
         <form id="ask" autocomplete="off">
-          <input id="text" placeholder="اسأل عزم…" />
+          <input id="text" placeholder="اسأل Hali…" />
           <button id="send" type="submit">↵</button>
         </form>
         <input id="attach" type="file" accept="image/*" hidden />
@@ -253,10 +271,11 @@
           <span id="imgName">صورة مرفقة</span>
           <button id="imgDrop" title="إزالة الصورة">✕</button>
         </div>
-        <p class="helper">Enter للسؤال · Esc للإغلاق · لا ميكروفون في هذه النسخة</p>
+        <p class="helper" id="helper">Enter للسؤال · Esc للإغلاق · المايك من بطاقة «المايك» في الإعدادات</p>
       </footer>
     </div>
     <div class="toast" id="toast" hidden></div>
+    <script src="drag.js"></script>
     <script src="panel.js"></script>
   </body>
 </html>
