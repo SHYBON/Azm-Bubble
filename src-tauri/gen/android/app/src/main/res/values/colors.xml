@@ -7,6 +7,6 @@
     <color name="teal_700">#FF018786</color>
     <color name="black">#FF000000</color>
     <color name="white">#FFFFFFFF</color>
-    <!-- فضاء إيقاد الداكن: خلفية النافذة حتى لا تومض بيضاء قبل تحميل الصفحة -->
-    <color name="iqad_void">#FF04060F</color>
+    <!-- فضاء هالي الداكن: خلفية النافذة حتى لا تومض بيضاء قبل تحميل الصفحة -->
+    <color name="hali_void">#FF04060F</color>
 </resources>

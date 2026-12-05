@@ -1,9 +1,9 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
     <!-- السمة الأساسية: فضاء زجاجي داكن، بلا وميض أبيض عند الفتح -->
-    <style name="Theme.iqad" parent="Theme.Material3.DayNight.NoActionBar">
-        <item name="android:windowBackground">@color/iqad_void</item>
-        <item name="android:statusBarColor">@color/iqad_void</item>
-        <item name="android:navigationBarColor">@color/iqad_void</item>
+    <style name="Theme.hali" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="android:windowBackground">@color/hali_void</item>
+        <item name="android:statusBarColor">@color/hali_void</item>
+        <item name="android:navigationBarColor">@color/hali_void</item>
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:windowLightNavigationBar" tools:targetApi="27">false</item>
     </style>

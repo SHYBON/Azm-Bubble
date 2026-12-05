@@ -115,9 +115,9 @@ mod play {
         cancel: &AtomicBool,
     ) -> Result<(), String> {
         let path = PathBuf::from(std::env::temp_dir())
-            .join(format!("iqad-{request}.wav"));
+            .join(format!("hali-{request}.wav"));
         std::fs::write(&path, bytes).map_err(|_| "azm-clone-write")?;
-        let alias = format!("iqad{request}");
+        let alias = format!("hali{request}");
         let file = path.to_string_lossy().replace('"', "");
         let opened = mci(&format!("open \"{file}\" type waveaudio alias {alias}"));
         if opened.is_err() {

@@ -1,4 +1,4 @@
-package app.iqad
+package app.hali
 
 import android.os.Bundle
 import androidx.activity.enableEdgeToEdge

@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Iqad",
-  "version": "0.5.0",
-  "identifier": "app.iqad",
+  "productName": "Hali",
+  "version": "0.6.0",
+  "identifier": "app.hali",
   "build": {
     "frontendDist": "../ui"
   },
@@ -11,7 +11,7 @@
     "windows": [
       {
         "label": "bubble",
-        "title": "إيقاد",
+        "title": "Hali",
         "width": 76,
         "height": 76,
         "x": 1240,
@@ -30,7 +30,7 @@
       },
       {
         "label": "panel",
-        "title": "إيقاد",
+        "title": "Hali",
         "width": 520,
         "height": 640,
         "x": 1240,
@@ -63,8 +63,8 @@
       "icons/128x128.png",
       "icons/icon.ico"
     ],
-    "shortDescription": "Iqad (إيقاد) — فقاعة عزم العائمة على سطح المكتب",
-    "longDescription": "Iqad puts the عزم agent on top of every app: a call-away bubble with a local brain, local memory and a local voice.",
+    "shortDescription": "Hali — فقاعة عزم العائمة على سطح المكتب",
+    "longDescription": "Hali puts the عزم agent on top of every app: a call-away bubble with a local brain, local memory and a local voice.",
     "windows": {
       "webviewInstallMode": {
         "type": "embedBootstrapper",

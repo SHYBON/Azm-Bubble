@@ -27,17 +27,17 @@ val signedRelease = keystoreProperties.getProperty("storeFile")?.let { rootProje
 android {
     compileSdk = 36
     buildToolsVersion = "36.0.0"
-    namespace = "app.iqad"
+    namespace = "app.hali"
     defaultConfig {
         manifestPlaceholders["usesCleartextTraffic"] = "false"
-        applicationId = "app.iqad"
+        applicationId = "app.hali"
         minSdk = 24
         targetSdk = 36
         versionCode = tauriProperties.getProperty("tauri.android.versionCode", "1").toInt()
         versionName = tauriProperties.getProperty("tauri.android.versionName", "1.0")
     }
     signingConfigs {
-        create("iqad") {
+        create("hali") {
             if (signedRelease) {
                 storeFile = rootProject.file(keystoreProperties.getProperty("storeFile"))
                 storePassword = keystoreProperties.getProperty("storePassword")
@@ -61,7 +61,7 @@ android {
         }
         getByName("release") {
             if (signedRelease) {
-                signingConfig = signingConfigs.getByName("iqad")
+                signingConfig = signingConfigs.getByName("hali")
             }
             optimization {
                enable = true

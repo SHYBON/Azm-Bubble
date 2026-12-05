@@ -94,8 +94,8 @@ $OutDir = [IO.Path]::GetFullPath($OutDir)
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
 [AzmProbe]::Aware()
 
-$running = @(Get-Process -Name "iqad" -ErrorAction SilentlyContinue)
-if ($running.Count -gt 0) { throw "iqad already running (pid $($running[0].Id)) - refusing to stack instances" }
+$running = @(Get-Process -Name "hali" -ErrorAction SilentlyContinue)
+if ($running.Count -gt 0) { throw "hali already running (pid $($running[0].Id)) - refusing to stack instances" }
 
 $report = [ordered]@{ steps = @() }
 $p = Start-Process -FilePath $Exe -PassThru
@@ -134,4 +134,4 @@ $report | ConvertTo-Json -Depth 8 | Set-Content -Path (Join-Path $OutDir "report
 
 Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
 Start-Sleep -Milliseconds 600
-[Console]::Out.WriteLine("stopped pid " + $p.Id + " remaining=" + (@(Get-Process -Name "iqad" -ErrorAction SilentlyContinue).Count))
+[Console]::Out.WriteLine("stopped pid " + $p.Id + " remaining=" + (@(Get-Process -Name "hali" -ErrorAction SilentlyContinue).Count))

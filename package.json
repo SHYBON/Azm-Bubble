@@ -1,8 +1,8 @@
 {
-  "name": "iqad",
+  "name": "hali",
   "private": true,
-  "version": "0.5.0",
-  "description": "إيقاد (Iqad) — عزم كفقاعة عائمة على سطح المكتب",
+  "version": "0.6.0",
+  "description": "Hali — عزم كفقاعة عائمة على سطح المكتب",
   "scripts": {
     "tauri": "tauri"
   },

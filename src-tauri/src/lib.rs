@@ -732,33 +732,50 @@ async fn ask(
     }
 }
 
-/// «إيقاد» is the renamed «Azm Bubble», which kept its files under
-/// %APPDATA%\com.azm.bubble. Copy them once on first launch and leave the old
-/// folder alone: a rename must never be the reason a note disappears.
+/// The tool was renamed twice — `com.azm.bubble` then `app.iqad`, now `app.hali`.
+/// A folder with no data of its own inherits it from the ancestors, newest first and
+/// file by file, so a note the last version never had still comes from the one that
+/// did. A live install is never written over: a rename must not be the reason a note
+/// disappears, and `secrets.json` is the one file that cannot be rebuilt.
 #[cfg(desktop)]
-fn adopt_legacy_config(dir: &Path, legacy: &Path) {
+fn adopt_legacy_config(dir: &Path, legacies: &[PathBuf]) {
     const FILES: [&str; 3] = ["config.json", "notes.json", "secrets.json"];
     if dir.join("config.json").is_file() || dir.join("notes.json").is_file() {
         return;
     }
-    if !FILES.iter().any(|f| legacy.join(f).is_file()) {
+    let has_data = legacies
+        .iter()
+        .any(|old| FILES.iter().any(|f| old.join(f).is_file()));
+    if !has_data {
         return;
     }
     if std::fs::create_dir_all(dir).is_err() {
         return;
     }
     for file in FILES {
-        let from = legacy.join(file);
-        if from.is_file() {
-            let _ = std::fs::copy(&from, dir.join(file));
+        let to = dir.join(file);
+        if to.exists() {
+            continue;
+        }
+        let newest = legacies.iter().map(|old| old.join(file)).find(|from| from.is_file());
+        if let Some(from) = newest {
+            let _ = std::fs::copy(&from, &to);
         }
     }
 }
 
+/// Newest first: the folder the previous version lived in beats the original one.
 #[cfg(desktop)]
-fn legacy_config_dir() -> Option<PathBuf> {
-    let app_data = std::env::var_os("APPDATA")?;
-    Some(PathBuf::from(app_data).join("com.azm.bubble"))
+fn legacy_config_dirs() -> Vec<PathBuf> {
+    let Some(app_data) = std::env::var_os("APPDATA") else {
+        return Vec::new();
+    };
+    legacy_chain(PathBuf::from(app_data).as_path())
+}
+
+#[cfg(desktop)]
+fn legacy_chain(root: &Path) -> Vec<PathBuf> {
+    vec![root.join("app.iqad"), root.join("com.azm.bubble")]
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -812,11 +829,7 @@ pub fn run() {
         .setup(|app| {
             let dir: PathBuf = app.path().app_config_dir().map_err(|e| e.to_string())?;
             #[cfg(desktop)]
-            {
-                if let Some(legacy) = legacy_config_dir() {
-                    adopt_legacy_config(&dir, &legacy);
-                }
-            }
+            adopt_legacy_config(&dir, &legacy_config_dirs());
             std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
             let shared = Arc::new(brain::new_shared(dir));
             let handle = app.handle().clone();
@@ -879,9 +892,9 @@ pub fn run() {
                 let quit = MenuItemBuilder::with_id("quit", "إنهاء").build(app)?;
                 let menu = MenuBuilder::new(app).items(&[&open, &hide, &quit]).build()?;
                 if let Some(icon) = app.default_window_icon().cloned() {
-                    let tray = TrayIconBuilder::with_id("iqad-tray")
+                    let tray = TrayIconBuilder::with_id("hali-tray")
                         .icon(icon)
-                        .tooltip("Hali — فقاعة إيقاد · المحرّك عزم")
+                        .tooltip("Hali · المحرّك عزم")
                         .menu(&menu)
                         .show_menu_on_left_click(true)
                         .build(app)?;
@@ -891,7 +904,7 @@ pub fn run() {
             Ok(())
         })
         .build(tauri::generate_context!())
-        .expect("iqad-boot");
+        .expect("hali-boot");
 
     app.run(move |app_handle, event| match event {
         RunEvent::Exit => {
@@ -905,11 +918,12 @@ pub fn run() {
 
 #[cfg(all(test, desktop))]
 mod tests {
-    use super::{adopt_legacy_config, keep_inside};
+    use super::{adopt_legacy_config, keep_inside, legacy_chain};
     use std::fs;
+    use std::slice::from_ref;
 
     fn sandbox(tag: &str) -> std::path::PathBuf {
-        let root = std::env::temp_dir().join(format!("iqad-migrate-{}-{}", tag, std::process::id()));
+        let root = std::env::temp_dir().join(format!("hali-migrate-{}-{}", tag, std::process::id()));
         let _ = fs::remove_dir_all(&root);
         fs::create_dir_all(&root).expect("sandbox");
         root
@@ -919,13 +933,13 @@ mod tests {
     fn first_launch_carries_notes_and_key_across_the_rename() {
         let root = sandbox("adopt");
         let legacy = root.join("com.azm.bubble");
-        let fresh = root.join("app.iqad");
+        let fresh = root.join("app.hali");
         fs::create_dir_all(&legacy).unwrap();
         fs::write(legacy.join("notes.json"), r#"["ملاحظة قديمة"]"#).unwrap();
         fs::write(legacy.join("secrets.json"), r#"{"key":"sk-test"}"#).unwrap();
         fs::write(legacy.join("config.json"), "{}").unwrap();
 
-        adopt_legacy_config(&fresh, &legacy);
+        adopt_legacy_config(&fresh, from_ref(&legacy));
 
         assert_eq!(
             fs::read_to_string(fresh.join("notes.json")).unwrap(),
@@ -945,18 +959,59 @@ mod tests {
     fn a_live_install_is_never_overwritten_by_the_old_folder() {
         let root = sandbox("guard");
         let legacy = root.join("com.azm.bubble");
-        let live = root.join("app.iqad");
+        let live = root.join("app.hali");
         fs::create_dir_all(&legacy).unwrap();
         fs::create_dir_all(&live).unwrap();
         fs::write(legacy.join("notes.json"), r#"["قديم"]"#).unwrap();
         fs::write(live.join("notes.json"), r#"["اليوم"]"#).unwrap();
 
-        adopt_legacy_config(&live, &legacy);
+        adopt_legacy_config(&live, from_ref(&legacy));
 
         assert_eq!(
             fs::read_to_string(live.join("notes.json")).unwrap(),
             r#"["اليوم"]"#,
             "a renamed install that already has data keeps its own"
+        );
+
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn the_newest_old_folder_wins_and_only_its_gaps_come_from_the_older_one() {
+        let root = sandbox("chain");
+        let oldest = root.join("com.azm.bubble");
+        let middle = root.join("app.iqad");
+        let live = root.join("app.hali");
+        fs::create_dir_all(&oldest).unwrap();
+        fs::create_dir_all(&middle).unwrap();
+        fs::write(middle.join("notes.json"), r#"["من إيقاد"]"#).unwrap();
+        fs::write(middle.join("config.json"), "{}").unwrap();
+        fs::write(oldest.join("notes.json"), r#"["من أزيم بابل"]"#).unwrap();
+        fs::write(oldest.join("secrets.json"), r#"{"key":"sk-old"}"#).unwrap();
+
+        // the exact chain setup() hands the migrator: newest ancestor first
+        let chain = legacy_chain(&root);
+        assert_eq!(
+            chain,
+            vec![middle.clone(), oldest.clone()],
+            "the folder the last version lived in must be read before the original"
+        );
+        adopt_legacy_config(&live, &chain);
+
+        assert_eq!(
+            fs::read_to_string(live.join("notes.json")).unwrap(),
+            r#"["من إيقاد"]"#,
+            "the folder the last version lived in is the one that counts"
+        );
+        assert!(
+            live.join("secrets.json").is_file(),
+            "a file the newer folder never had is still rescued"
+        );
+        assert!(
+            fs::read_to_string(live.join("secrets.json"))
+                .unwrap()
+                .contains("sk-old"),
+            "and it comes from the folder that had it"
         );
 
         fs::remove_dir_all(&root).unwrap();

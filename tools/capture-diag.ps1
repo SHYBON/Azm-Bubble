@@ -104,7 +104,7 @@ public static class AzmCap {
 $OutDir = [IO.Path]::GetFullPath($OutDir)
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
 [AzmCap]::Aware()
-if (@(Get-Process -Name "iqad" -ErrorAction SilentlyContinue).Count -gt 0) { throw "instance already running" }
+if (@(Get-Process -Name "hali" -ErrorAction SilentlyContinue).Count -gt 0) { throw "instance already running" }
 
 $before = Join-Path $OutDir "control-before.png"
 [AzmCap]::Screen($before)
@@ -130,4 +130,4 @@ foreach ($w in $wins) {
 
 Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
 Start-Sleep -Milliseconds 500
-Write-Output ("cursor=" + [AzmCap]::Cursor().X + "," + [AzmCap]::Cursor().Y + " remaining=" + @(Get-Process -Name "iqad" -ErrorAction SilentlyContinue).Count)
+Write-Output ("cursor=" + [AzmCap]::Cursor().X + "," + [AzmCap]::Cursor().Y + " remaining=" + @(Get-Process -Name "hali" -ErrorAction SilentlyContinue).Count)
