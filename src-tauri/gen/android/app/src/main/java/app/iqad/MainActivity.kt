@@ -1,4 +1,4 @@
-package com.azm.bubble
+package app.iqad
 
 import android.os.Bundle
 import androidx.activity.enableEdgeToEdge

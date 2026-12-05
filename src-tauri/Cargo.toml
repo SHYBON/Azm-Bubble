@@ -1,12 +1,12 @@
 [package]
-name = "azm-bubble"
-version = "0.3.0"
-description = "Azm Bubble — ambient desktop assistant (عزم)"
+name = "iqad"
+version = "0.4.0"
+description = "Iqad (إيقاد) — ambient desktop assistant, powered by the عزم engine"
 authors = ["Saleh Al-Atwi"]
 edition = "2021"
 
 [lib]
-name = "azm_bubble_lib"
+name = "iqad_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]

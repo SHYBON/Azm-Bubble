@@ -27,17 +27,17 @@ val signedRelease = keystoreProperties.getProperty("storeFile")?.let { rootProje
 android {
     compileSdk = 36
     buildToolsVersion = "36.0.0"
-    namespace = "com.azm.bubble"
+    namespace = "app.iqad"
     defaultConfig {
         manifestPlaceholders["usesCleartextTraffic"] = "false"
-        applicationId = "com.azm.bubble"
+        applicationId = "app.iqad"
         minSdk = 24
         targetSdk = 36
         versionCode = tauriProperties.getProperty("tauri.android.versionCode", "1").toInt()
         versionName = tauriProperties.getProperty("tauri.android.versionName", "1.0")
     }
     signingConfigs {
-        create("azm") {
+        create("iqad") {
             if (signedRelease) {
                 storeFile = rootProject.file(keystoreProperties.getProperty("storeFile"))
                 storePassword = keystoreProperties.getProperty("storePassword")
@@ -61,7 +61,7 @@ android {
         }
         getByName("release") {
             if (signedRelease) {
-                signingConfig = signingConfigs.getByName("azm")
+                signingConfig = signingConfigs.getByName("iqad")
             }
             optimization {
                enable = true

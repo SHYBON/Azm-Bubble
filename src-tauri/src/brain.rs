@@ -32,6 +32,13 @@ pub struct Cfg {
     /// Local voice-clone sidecar; empty means عزم's own SAPI voice.
     #[serde(default)]
     pub voice_url: String,
+    /// Capability card switch: attach a screen grab to every question by default.
+    #[serde(default)]
+    pub screen_on: bool,
+    /// Stored inverted so the derived default keeps notes flowing for anyone whose
+    /// config file predates the switch.
+    #[serde(default)]
+    pub quiet_notes: bool,
     #[serde(default)]
     pub bubble_x: Option<i32>,
     #[serde(default)]
@@ -320,7 +327,7 @@ pub fn system_prompt(mem: &Memory, notes: &[Note], cfg: &Cfg, query: &str) -> St
     out.push_str("- إن لم تعرف، قل «ما أعرف» بصراحة بدل الاختلاق.\n");
     out.push_str("- لا تُفصح مفاتيح ولا أسرار، ولا تقترح أدوات OpenAI.\n");
 
-    if !notes.is_empty() {
+    if !notes.is_empty() && !cfg.quiet_notes {
         out.push_str("\nملاحظات حفظها المالك في الفقاعة:\n");
         let mut used = 0usize;
         for n in notes.iter().rev() {
@@ -632,6 +639,8 @@ impl Shared {
             "persona": if cfg.persona.is_empty() { "rabeen".to_string() } else { cfg.persona.clone() },
             "autoSpeak": cfg.auto_speak,
             "gaming": cfg.gaming,
+            "screenOn": cfg.screen_on,
+            "memoryOn": !cfg.quiet_notes,
             "voiceUrl": cfg.voice_url,
             "inherited": self.inherited.lock().map(|b| *b).unwrap_or(false),
             "notes": notes.len(),
@@ -766,6 +775,35 @@ mod tests {
             .map(|l| l.chars().count())
             .sum();
         assert!(notes_in <= NOTE_CHARS, "notes block must stay capped: {notes_in}");
+    }
+
+    #[test]
+    fn the_memory_card_switch_mutes_notes_without_deleting_them() {
+        let m = mem();
+        let notes = vec![Note {
+            text: "لافتة اختبار".into(),
+            at: 1,
+        }];
+        let on = system_prompt(&m, &notes, &Cfg::default(), "سؤال");
+        assert!(on.contains("لافتة اختبار"), "notes flow by default");
+        let off = system_prompt(
+            &m,
+            &notes,
+            &Cfg {
+                quiet_notes: true,
+                ..Default::default()
+            },
+            "سؤال",
+        );
+        assert!(!off.contains("لافتة اختبار"), "the switch must actually gate them");
+        assert!(off.contains("خطوط حمراء"), "عزم's own memory is not the card's job");
+    }
+
+    #[test]
+    fn a_config_older_than_the_new_switches_still_gets_notes_and_no_auto_capture() {
+        let cfg: Cfg = serde_json::from_str(r#"{"model":"azm"}"#).unwrap();
+        assert!(!cfg.quiet_notes, "an old config must not silently mute memory");
+        assert!(!cfg.screen_on, "screen reading stays opt-in");
     }
 
     #[test]

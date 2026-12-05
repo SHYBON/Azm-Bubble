@@ -1,8 +1,8 @@
 {
-  "name": "azm-bubble",
+  "name": "iqad",
   "private": true,
-  "version": "0.3.0",
-  "description": "Azm Bubble — عزم كفقاعة عائمة على سطح المكتب",
+  "version": "0.4.0",
+  "description": "إيقاد (Iqad) — عزم كفقاعة عائمة على سطح المكتب",
   "scripts": {
     "tauri": "tauri"
   },

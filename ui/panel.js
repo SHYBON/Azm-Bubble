@@ -72,8 +72,18 @@
   }
 
   const state = {
-    cfg: { baseUrl: '', model: '', persona: 'rabeen', autoSpeak: false, gaming: false, shortcut: 'Ctrl+Alt+Space' },
+    cfg: {
+      baseUrl: '',
+      model: '',
+      persona: 'rabeen',
+      autoSpeak: false,
+      gaming: false,
+      screenOn: false,
+      memoryOn: true,
+      shortcut: 'Ctrl+Alt+Space',
+    },
     screen: false,
+    screenSeeded: false,
     busy: false,
     stream: null,
     image: null,
@@ -267,6 +277,30 @@
     }
   }
 
+  // كل بطاقة تكتب حالتها الحقيقية: المفتاح يغيّر الإعداد، والسطر يقول ماذا سيصير.
+  function paintCaps() {
+    const cap = (boxId, noteId, on, live, off) => {
+      const box = el(boxId);
+      if (box) box.checked = !!on;
+      const note = el(noteId);
+      if (!note) return;
+      note.textContent = (on ? 'يعمل · ' : 'متوقف · ') + (on ? live : off);
+      note.classList.toggle('live', !!on);
+      note.classList.toggle('dead', !on);
+    };
+    cap('capScreen', 'capScreenNote', state.cfg.screenOn, 'تُلتقط مع كل سؤال', 'تُرسل فقط حين تضغط «شاشة»');
+    cap('capMemory', 'capMemoryNote', state.cfg.memoryOn, 'ملاحظاتك تُقرأ مع السؤال', 'ملاحظاتك مطوية عن السؤال');
+    cap('capSpeak', 'capSpeakNote', state.cfg.autoSpeak, 'يقرأ كل رد', 'لا يقرأ إلا بالطلب');
+    cap('capGaming', 'capGamingNote', state.cfg.gaming, 'رد من سطر بصوت عالٍ', 'ردود عادية على الشاشة');
+    const stt = state.cfg.stt || {};
+    const sttNote = el('capSttNote');
+    if (sttNote) {
+      sttNote.textContent = stt.ready ? 'يعمل' : 'غير مفعّل — ' + (stt.note || 'لا ميكروفون في هذه النسخة');
+      sttNote.classList.toggle('live', !!stt.ready);
+      sttNote.classList.toggle('warn', !stt.ready);
+    }
+  }
+
   function paint() {
     document.body.dataset.platform = state.cfg.platform || (isMobileUA ? 'mobile' : 'desktop');
     document.body.dataset.setup = state.cfg.missing ? '1' : '0';
@@ -278,6 +312,12 @@
     el('screen').classList.toggle('on', state.screen);
     el('speak').classList.toggle('on', !!state.cfg.autoSpeak);
     el('gaming').classList.toggle('on', !!state.cfg.gaming);
+    if (!state.screenSeeded) {
+      // البطاقة هي الافتراضي المحفوظ، ورقاقة «شاشة» فوق سؤال واحد فقط.
+      state.screen = !!state.cfg.screenOn;
+      state.screenSeeded = true;
+    }
+    paintCaps();
     el('attachBtn').classList.toggle('on', !!state.image);
     for (const chip of document.querySelectorAll('#personas button')) {
       chip.classList.toggle('on', chip.dataset.persona === (state.cfg.persona || 'rabeen'));
@@ -334,6 +374,8 @@
         shortcut: el('shortcut').value,
         voiceUrl: el('voiceUrl').value,
         gaming: state.cfg.gaming,
+        screenOn: !!state.cfg.screenOn,
+        quietNotes: !state.cfg.memoryOn,
       });
       state.cfg = Object.assign(state.cfg, next);
       paint();
@@ -562,6 +604,31 @@
       state.imageName = '';
       el('attach').value = '';
       paint();
+    });
+    const CAPS = {
+      capScreen: () => {
+        state.cfg.screenOn = el('capScreen').checked;
+        state.screen = state.cfg.screenOn;
+      },
+      capMemory: () => {
+        state.cfg.memoryOn = el('capMemory').checked;
+      },
+      capSpeak: () => {
+        state.cfg.autoSpeak = el('capSpeak').checked;
+      },
+      capGaming: () => {
+        state.cfg.gaming = el('capGaming').checked;
+      },
+    };
+    for (const id in CAPS) {
+      el(id).addEventListener('change', async () => {
+        CAPS[id]();
+        paint();
+        await pushSettings();
+      });
+    }
+    el('startChat').addEventListener('click', () => {
+      el('text').focus();
     });
     el('attach').addEventListener('change', (event) => {
       const file = event.target.files && event.target.files[0];

@@ -1,7 +1,6 @@
-/* عزم — فقاعة عائمة · هولوجرام داكن بستايل صالح: كحلي عميق + سماوي مضيء، Tajawal، RTL */
+/* إيقاد (Iqad) · فقاعة عزم العائمة — فضاء زجاجي بستايل صالح: كحلي عميق + سماوي مضيء، Tajawal، RTL */
 :root {
   --void: #04060f;
-  --shell: rgba(9, 17, 33, 0.92);
   --hair: rgba(34, 211, 238, 0.22);
   --hair-2: rgba(255, 255, 255, 0.08);
   --accent: #22d3ee;
@@ -14,6 +13,12 @@
   --ink-3: rgba(233, 246, 255, 0.55);
   --amber: #fbbf24;
   --rose: #fb7185;
+  /* سطح البطاقة منقوش من قيمة اللون في صورة مرجعك، والحافة جليد حول الزجاج */
+  --card: rgba(20, 30, 50, 0.55);
+  --card-2: rgba(20, 30, 50, 0.78);
+  --rim: rgba(150, 215, 255, 0.34);
+  --blue: #2f6fd8;
+  --blue-2: #16408c;
   --font: "Tajawal", "Segoe UI", Tahoma, sans-serif;
   --mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
 }
@@ -38,37 +43,37 @@ html, body {
   display: grid;
   place-items: center;
   cursor: pointer;
+  /* هالة سماوية خلف الكرة، تُرسم على النافذة لا على الصورة حتى لا تقصها الكمامة */
+  background: radial-gradient(circle at 50% 50%, rgba(34, 211, 238, 0.24) 0%, rgba(34, 211, 238, 0.07) 42%, transparent 64%);
 }
 .orb i {
   position: relative;
-  width: 48px;
-  height: 48px;
+  width: 56px;
+  height: 56px;
   border-radius: 50%;
   display: grid;
   place-items: center;
-  background: radial-gradient(circle at 32% 24%, rgba(214, 250, 255, 0.95), rgba(34, 211, 238, 0.66) 46%, rgba(4, 12, 26, 0.95) 92%);
-  border: 1px solid rgba(159, 240, 255, 0.58);
-  box-shadow: 0 0 24px rgba(34, 211, 238, 0.55), inset 0 -6px 14px rgba(0, 0, 0, 0.45), inset 0 0 14px rgba(159, 240, 255, 0.3);
-  font-style: normal;
-  font-size: 17px;
-  color: var(--on-accent);
-  transition: transform 0.18s ease, box-shadow 0.24s ease;
+  background: url(assets/orb.png) center / cover no-repeat;
+  /* حواف الصورة مفرّمة إلى شفاف: الكرة تطفو بلا قرص كحلي فوق سطح المكتب */
+  -webkit-mask-image: radial-gradient(circle closest-side, #000 78%, rgba(0, 0, 0, 0) 100%);
+  mask-image: radial-gradient(circle closest-side, #000 78%, rgba(0, 0, 0, 0) 100%);
+  transition: transform 0.18s ease;
 }
 .orb i::after {
-  /* لمعة زجاجية فوق الكرة، مثل كرة AYO */
+  /* طبقة حالة فوق صورته: شفافة عادة، وتتلون عند الخطأ أو النطق */
   content: "";
   position: absolute;
-  inset: 5px 7px auto 7px;
-  height: 42%;
-  border-radius: 50% 50% 46% 46%;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0));
+  inset: 0;
+  border-radius: 50%;
+  background: transparent;
+  transition: background 0.2s ease;
   pointer-events: none;
 }
 .orb:hover i { transform: scale(1.07); }
 .orb::before, .orb::after {
   content: "";
   position: absolute;
-  inset: 14px;
+  inset: 8px;
   border-radius: 50%;
   border: 1.5px solid rgba(159, 240, 255, 0.55);
   opacity: 0;
@@ -82,11 +87,15 @@ body[data-state="thinking"] .orb i,
 body[data-state="reading"] .orb i,
 body[data-state="screen"] .orb i { animation: spin 1.5s linear infinite; }
 body[data-state="speaking"] .orb i { animation: breathe 1s ease-in-out infinite; }
-body[data-state="error"] .orb i {
-  background: radial-gradient(circle at 32% 24%, rgba(255, 214, 220, 0.9), rgba(190, 60, 80, 0.6) 55%, rgba(30, 8, 12, 0.95));
-  border-color: rgba(251, 113, 133, 0.6);
-  box-shadow: 0 0 22px rgba(251, 113, 133, 0.45), inset 0 0 14px rgba(251, 113, 133, 0.3);
-  animation: none;
+body[data-state="error"] .orb {
+  background: radial-gradient(circle at 50% 50%, rgba(251, 113, 133, 0.28) 0%, rgba(251, 113, 133, 0.08) 42%, transparent 64%);
+}
+body[data-state="error"] .orb i { animation: none; }
+body[data-state="error"] .orb i::after {
+  background: radial-gradient(circle at 50% 42%, rgba(251, 113, 133, 0.5), rgba(96, 16, 34, 0.72));
+}
+body[data-state="speaking"] .orb i::after {
+  background: radial-gradient(circle at 50% 50%, rgba(34, 211, 238, 0.26), transparent 72%);
 }
 @keyframes ripple { 0% { transform: scale(0.6); opacity: 0.85; } 75% { transform: scale(1.5); opacity: 0; } 100% { opacity: 0; } }
 @keyframes spin { to { transform: rotate(360deg); } }
@@ -98,11 +107,36 @@ body[data-state="error"] .orb i {
   height: 100%;
   display: flex;
   flex-direction: column;
-  border-radius: 20px;
-  background: var(--shell);
-  border: 1px solid var(--hair);
-  box-shadow: 0 22px 48px rgba(0, 0, 0, 0.66), inset 0 0 0 1px rgba(255, 255, 255, 0.03);
+  border-radius: 24px;
+  background:
+    radial-gradient(85% 52% at 78% -12%, rgba(60, 138, 196, 0.34), transparent 62%),
+    radial-gradient(62% 40% at 6% 108%, rgba(34, 211, 238, 0.13), transparent 60%),
+    linear-gradient(178deg, rgba(11, 20, 38, 0.95), rgba(4, 7, 16, 0.97));
+  border: 1px solid var(--rim);
+  box-shadow:
+    0 26px 56px rgba(0, 0, 0, 0.7),
+    0 0 34px rgba(90, 170, 230, 0.15),
+    inset 0 1px 0 rgba(214, 240, 255, 0.16),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.04);
   overflow: hidden;
+}
+.app::before {
+  /* نجوم ثابتة + شريط ضوء — كلها CSS، بلا صورة ولا إنترنت */
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(112deg, transparent 28%, rgba(180, 225, 255, 0.07) 44%, transparent 62%),
+    radial-gradient(1.4px 1.4px at 12% 22%, rgba(226, 244, 255, 0.85), transparent 60%),
+    radial-gradient(1.2px 1.2px at 26% 68%, rgba(226, 244, 255, 0.6), transparent 60%),
+    radial-gradient(1.6px 1.6px at 41% 14%, rgba(159, 240, 255, 0.75), transparent 60%),
+    radial-gradient(1.1px 1.1px at 57% 82%, rgba(226, 244, 255, 0.55), transparent 60%),
+    radial-gradient(1.5px 1.5px at 69% 34%, rgba(226, 244, 255, 0.7), transparent 60%),
+    radial-gradient(1.2px 1.2px at 83% 12%, rgba(159, 240, 255, 0.65), transparent 60%),
+    radial-gradient(1.4px 1.4px at 91% 58%, rgba(226, 244, 255, 0.6), transparent 60%),
+    radial-gradient(1.1px 1.1px at 34% 92%, rgba(226, 244, 255, 0.5), transparent 60%);
+  opacity: 0.75;
 }
 .app::after {
   content: "";
@@ -164,7 +198,9 @@ body[data-state="error"] .orb i {
 }
 .ctl:hover { color: var(--ink); border-color: var(--hair); }
 
-.warn {
+/* الشريط التحذيري له هويته الخاصة: «.warn» اسم المحرّك في ملاحظة التنشيط، فلو اتشترك
+   الاثنان في قاعدة واحدة تصير الملاحظة كهرمانية على خلفية كهرمانية — تختفي. */
+#warn {
   display: none;
   padding: 6px 12px;
   font-size: 10.5px;
@@ -172,7 +208,7 @@ body[data-state="error"] .orb i {
   color: #3d2a08;
   background: rgba(251, 191, 36, 0.88);
 }
-body[data-setup="1"] .warn { display: block; }
+body[data-setup="1"] #warn { display: block; }
 
 .body { flex: 1; display: flex; min-height: 0; }
 
@@ -193,9 +229,9 @@ body[data-setup="1"] .warn { display: block; }
   align-items: center;
   gap: 1px;
   padding: 7px 0 6px;
-  border-radius: 12px;
-  border: 1px solid transparent;
-  background: transparent;
+  border-radius: 13px;
+  border: 1px solid var(--hair-2);
+  background: var(--card);
   color: var(--ink-3);
   cursor: pointer;
   font-family: var(--font);
@@ -270,23 +306,25 @@ body[data-sec="setup"] .kit section[data-sec="setup"] { display: flex; }
   font-family: var(--font);
   font-size: 11.5px;
   color: var(--ink);
-  background: rgba(255, 255, 255, 0.05);
+  background: var(--card);
   border: 1px solid var(--hair-2);
   border-radius: 9px;
   padding: 7px 9px;
   outline: none;
 }
 .row input:focus, .row select:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(34, 211, 238, 0.16); }
+/* المتصفح يرسم النص الإرشادي برمادي فاتحي على حقل كحلي: 3.99:1 ولا يقرأ. */
+input::placeholder, textarea::placeholder { color: var(--ink-3); opacity: 1; }
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
 .stat {
   border: 1px solid var(--hair-2);
-  border-radius: 11px;
+  border-radius: 12px;
   padding: 7px 9px;
   font-size: 10px;
   color: var(--ink-2);
   line-height: 1.6;
-  background: rgba(255, 255, 255, 0.03);
+  background: var(--card);
 }
 .stat b { display: block; font-size: 14px; color: var(--glow); font-family: var(--mono); }
 .hint { margin: 0; font-size: 10px; line-height: 1.7; color: var(--ink-3); }
@@ -465,6 +503,121 @@ body[data-sec="setup"] .kit section[data-sec="setup"] { display: flex; }
 .toast[data-kind="bad"] { background: linear-gradient(160deg, #fecdd3, var(--rose)); color: #3d0a12; }
 .toast[hidden] { display: none; }
 
+/* ---------- الترحيب ---------- */
+.hero { text-align: center; padding: 2px 6px 8px; }
+.hero h3 { margin: 0; font-size: 21px; font-weight: 800; letter-spacing: 0.2px; }
+.hero p { margin: 4px 0 0; font-size: 11px; color: var(--ink-2); line-height: 1.7; }
+.halo {
+  width: 104px;
+  height: 104px;
+  margin: 10px auto 8px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(circle at 50% 50%, rgba(34, 211, 238, 0.22), transparent 68%);
+}
+.halo i {
+  width: 84px;
+  height: 84px;
+  border-radius: 50%;
+  background: url(assets/orb.png) center / cover no-repeat;
+  -webkit-mask-image: radial-gradient(circle closest-side, #000 78%, rgba(0, 0, 0, 0) 100%);
+  mask-image: radial-gradient(circle closest-side, #000 78%, rgba(0, 0, 0, 0) 100%);
+}
+body[data-state="thinking"] .halo i,
+body[data-state="reading"] .halo i,
+body[data-state="screen"] .halo i { animation: spin 6s linear infinite; }
+.cta {
+  font-family: var(--font);
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #ffffff;
+  background: linear-gradient(178deg, #3574c8, var(--blue) 42%, var(--blue-2));
+  border: 1px solid rgba(150, 205, 255, 0.5);
+  border-radius: 999px;
+  padding: 9px 20px;
+  cursor: pointer;
+  box-shadow: 0 8px 20px rgba(10, 40, 90, 0.55), inset 0 1px 0 rgba(226, 242, 255, 0.45);
+}
+.cta:hover {
+  border-color: rgba(190, 230, 255, 0.72);
+  box-shadow: 0 10px 26px rgba(12, 52, 110, 0.7), inset 0 1px 0 rgba(240, 250, 255, 0.7);
+}
+
+/* ---------- بطاقات القدرات: مفتاح يغيّر الإعداد فعلًا ---------- */
+.caps { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+.cap {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 8px;
+  background: var(--card);
+  border: 1px solid var(--hair-2);
+  border-radius: 13px;
+  padding: 8px 9px;
+  cursor: pointer;
+}
+.cap:hover { border-color: var(--hair); }
+.cap .ic {
+  font-style: normal;
+  font-size: 13px;
+  width: 27px;
+  height: 27px;
+  border-radius: 9px;
+  display: grid;
+  place-items: center;
+  background: rgba(34, 211, 238, 0.12);
+  border: 1px solid var(--hair);
+  color: var(--glow);
+}
+.cap b { display: block; font-size: 11.5px; }
+.cap small { display: block; font-size: 9.5px; line-height: 1.55; color: var(--ink-3); }
+.cap em { display: block; font-style: normal; font-size: 9.5px; font-weight: 700; color: var(--glow); margin-top: 2px; }
+.cap em.live { color: var(--glow); }
+.cap em.dead { color: var(--ink-3); font-weight: 600; }
+.cap em.warn { color: var(--amber); }
+.cap input { position: absolute; opacity: 0; pointer-events: none; }
+.sw {
+  position: relative;
+  width: 34px;
+  height: 19px;
+  flex: 0 0 auto;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid var(--hair-2);
+  transition: 0.16s;
+}
+.sw::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  inset-inline-start: 2px;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: #cfe3f5;
+  transition: 0.16s;
+}
+.cap input:checked + .sw { background: var(--accent); border-color: transparent; box-shadow: 0 0 12px rgba(34, 211, 238, 0.45); }
+.cap input:checked + .sw::after { inset-inline-start: 17px; background: #041418; }
+.cap input:focus-visible + .sw { outline: 2px solid var(--glow); outline-offset: 2px; }
+.cap.no { cursor: default; opacity: 0.66; }
+.cap.no .sw { background: rgba(255, 255, 255, 0.08); }
+.cap.no em { color: var(--amber); }
+.cap.span2 { grid-column: span 2; }
+
+/* ---------- الحقول المتقدمة ---------- */
+.adv {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  background: var(--card-2);
+  border: 1px solid var(--hair-2);
+  border-radius: 14px;
+  padding: 10px;
+}
+.advTitle { font-family: var(--mono); font-size: 9px; letter-spacing: 1.4px; color: var(--accent); }
+
 /* المنصتان */
 body[data-platform="mobile"] .desktop-only { display: none !important; }
 body[data-platform="desktop"] .mobile-only { display: none !important; }
@@ -492,5 +645,16 @@ body[data-platform="mobile"] .bar { padding: 13px 14px 11px; }
 body[data-platform="mobile"] .ctl { width: 32px; height: 32px; font-size: 15px; }
 body[data-platform="mobile"] .kit { max-height: none; }
 body[data-platform="mobile"] .rail { width: 62px; flex-basis: 62px; }
+body[data-platform="mobile"] .caps { grid-template-columns: 1fr; }
+body[data-platform="mobile"] .cap.span2 { grid-column: auto; }
+body[data-platform="mobile"] .cap { padding: 13px 12px; }
+body[data-platform="mobile"] .cap b { font-size: 13px; }
+body[data-platform="mobile"] .cap small { font-size: 11px; }
+body[data-platform="mobile"] .sw { width: 44px; height: 25px; }
+body[data-platform="mobile"] .sw::after { width: 19px; height: 19px; top: 2px; }
+body[data-platform="mobile"] .cap input:checked + .sw::after { inset-inline-start: 21px; }
+body[data-platform="mobile"] .hero h3 { font-size: 24px; }
+body[data-platform="mobile"] .hero p { font-size: 12.5px; }
+body[data-platform="mobile"] .cta { font-size: 14px; padding: 13px 24px; }
 /* على الجوال زر الرجاع بالنظام يغني عن زر الإغلاق */
 body[data-platform="mobile"] #close { visibility: hidden; }

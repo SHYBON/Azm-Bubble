@@ -8,21 +8,12 @@
   const core = window.__TAURI__ && window.__TAURI__.core;
   const evt = window.__TAURI__ && window.__TAURI__.event;
   const orb = document.getElementById('orb');
-  const glyph = document.getElementById('glyph');
 
-  const GLYPH = {
-    idle: '◉',
-    listening: '●',
-    screen: '▤',
-    reading: '↻',
-    thinking: '↻',
-    speaking: '≈',
-    error: '!',
-  };
+  // الحالة تُقال بالحركة واللون فوق صورته، لا بحرف يكتب عليها.
+  const STATES = { idle: 1, listening: 1, screen: 1, reading: 1, thinking: 1, speaking: 1, error: 1 };
 
   function setState(next) {
     document.body.dataset.state = next;
-    glyph.textContent = GLYPH[next] || GLYPH.idle;
   }
 
   async function boot() {
@@ -34,7 +25,7 @@
       setState('error');
     }
     if (!evt) return;
-    evt.listen('azm://status', ({ payload }) => setState(GLYPH[payload && payload.s] ? payload.s : 'idle'));
+    evt.listen('azm://status', ({ payload }) => setState(STATES[payload && payload.s] ? payload.s : 'idle'));
     evt.listen('azm://answer', () => setState('idle'));
     evt.listen('azm://error', () => setState('error'));
     evt.listen('azm://speaking', ({ payload }) => setState(payload && payload.on ? 'speaking' : 'idle'));

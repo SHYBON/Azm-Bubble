@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>عزم</title>
+    <title>إيقاد</title>
     <link rel="stylesheet" href="theme.css" />
   </head>
   <body data-state="idle" data-sec="home" data-platform="desktop">
@@ -12,7 +12,7 @@
       <header class="bar">
         <span class="mark"><i id="dot"></i></span>
         <div class="barName">
-          <b>عزم</b>
+          <b>إيقاد</b>
           <span class="st" id="statusLine">جاهز</span>
         </div>
         <span class="grow"></span>
@@ -20,7 +20,7 @@
         <button class="ctl" id="close" title="إغلاق (Esc)">✕</button>
       </header>
 
-      <div class="warn" id="warn"></div>
+      <div id="warn"></div>
 
       <div class="body">
         <!-- القائمة الجانبية: رقم + أيقونة، والاسم يظهر في الشريط -->
@@ -44,6 +44,12 @@
           <div class="kit">
             <!-- ٠١ الرئيسية -->
             <section data-sec="home">
+              <div class="hero">
+                <div class="halo"><i></i></div>
+                <h3>أهلاً، رجعنا.</h3>
+                <p>عزم يسمعك — اسأله هنا، أو خذ ما في شاشتك وسأجيب عنه.</p>
+                <button class="cta" id="startChat">↖ ابدأ المحادثة</button>
+              </div>
               <div class="grid2">
                 <div class="stat" id="statMemory"><b>—</b>ذاكرة عزم</div>
                 <div class="stat" id="statVoice"><b>—</b>الصوت</div>
@@ -146,35 +152,86 @@
               </p>
             </section>
 
-            <!-- ٠٥ الإعدادات -->
+            <!-- ٠٥ الإعدادات: بطاقات قدرات بمفاتيح حقيقية + حقول متقدمة -->
             <section data-sec="setup">
-              <div class="row">
-                <label>مزود جاهز</label>
-                <select id="preset"></select>
-                <p class="hint" id="presetVision"></p>
+              <div class="caps">
+                <label class="cap">
+                  <i class="ic">🖥</i>
+                  <span>
+                    <b>قراءة الشاشة</b>
+                    <small>تُلتقط محليًا وتُرسل مع كل سؤال، لا فقط عند الضغط.</small>
+                    <em id="capScreenNote">—</em>
+                  </span>
+                  <input type="checkbox" id="capScreen" /><span class="sw"></span>
+                </label>
+                <label class="cap">
+                  <i class="ic">🧠</i>
+                  <span>
+                    <b>الذاكرة المحلية</b>
+                    <small>ملاحظات الفقاعة تُقرأ مع السؤال. معرفة عزم تُستخدم بدون تعديل دائمًا.</small>
+                    <em id="capMemoryNote">—</em>
+                  </span>
+                  <input type="checkbox" id="capMemory" /><span class="sw"></span>
+                </label>
+                <label class="cap">
+                  <i class="ic">🔊</i>
+                  <span>
+                    <b>النطق التلقائي</b>
+                    <small>يقرأ كل رد بصوتك، بدون ما تضغط «اقرأ الرد».</small>
+                    <em id="capSpeakNote">—</em>
+                  </span>
+                  <input type="checkbox" id="capSpeak" /><span class="sw"></span>
+                </label>
+                <label class="cap">
+                  <i class="ic">🎮</i>
+                  <span>
+                    <b>وضع الألعاب</b>
+                    <small>رد من سطر، يُقرأ بصوتك، واللوحة تختفي بنفسها.</small>
+                    <em id="capGamingNote">—</em>
+                  </span>
+                  <input type="checkbox" id="capGaming" /><span class="sw"></span>
+                </label>
+                <label class="cap no span2">
+                  <i class="ic">🎙</i>
+                  <span>
+                    <b>التنشيط بالصوت</b>
+                    <small>ينادي «عزم» ويصغي — يحتاج ميكروفونًا وتعرّف كلام، ولا الاثنين في هذه النسخة.</small>
+                    <em id="capSttNote">غير مفعّل — لا زر وهمي</em>
+                  </span>
+                  <input type="checkbox" id="capStt" disabled /><span class="sw"></span>
+                </label>
               </div>
-              <div class="pair">
+
+              <div class="adv">
+                <span class="advTitle">مزوّد النموذج</span>
                 <div class="row">
-                  <label>baseUrl</label>
-                  <input id="baseUrl" placeholder="https://api.groq.com/openai/v1" />
+                  <label>مزود جاهز</label>
+                  <select id="preset"></select>
+                  <p class="hint" id="presetVision"></p>
+                </div>
+                <div class="pair">
+                  <div class="row">
+                    <label>baseUrl</label>
+                    <input id="baseUrl" placeholder="https://api.groq.com/openai/v1" />
+                  </div>
+                  <div class="row">
+                    <label>الموديل</label>
+                    <input id="model" placeholder="llama-3.3-70b-versatile" />
+                  </div>
                 </div>
                 <div class="row">
-                  <label>الموديل</label>
-                  <input id="model" placeholder="llama-3.3-70b-versatile" />
+                  <label>مفتاح API (يُحفظ في جهازك فقط، مقفل بـ icacls)</label>
+                  <input id="key" type="password" placeholder="gsk_…" />
                 </div>
+                <div class="acts">
+                  <button class="primary" id="save">احفظ</button>
+                  <button id="testScreen" class="desktop-only">جرّب اللقطة</button>
+                </div>
+                <p class="fine">
+                  لا OpenAI: الرابط الذي يحتوي OpenAI يُرفض حسب قواعدك. ولا أسعار ولا جدول مقارنة —
+                  الأداة مجانية مفتوحة المصدر.
+                </p>
               </div>
-              <div class="row">
-                <label>مفتاح API (يُحفظ في جهازك فقط، مقفل بـ icacls)</label>
-                <input id="key" type="password" placeholder="gsk_…" />
-              </div>
-              <div class="acts">
-                <button class="primary" id="save">احفظ</button>
-                <button id="testScreen" class="desktop-only">جرّب اللقطة</button>
-              </div>
-              <p class="fine">
-                لا OpenAI: الرابط الذي يحتوي OpenAI يُرفض حسب قواعدك. ولا أسعار ولا جدول مقارنة —
-                الأداة مجانية مفتوحة المصدر.
-              </p>
             </section>
           </div>
         </main>

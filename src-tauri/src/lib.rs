@@ -2,7 +2,7 @@ mod brain;
 mod capture;
 mod voice;
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
@@ -212,6 +212,8 @@ fn save_settings(
     shortcut: String,
     voice_url: Option<String>,
     gaming: Option<bool>,
+    screen_on: Option<bool>,
+    quiet_notes: Option<bool>,
 ) -> Result<Value, String> {
     let previous = state.cfg();
     if base_url.trim().is_empty() && !model.trim().is_empty() {
@@ -231,6 +233,8 @@ fn save_settings(
         auto_speak,
         shortcut: shortcut.trim().to_string(),
         gaming: gaming.unwrap_or(previous.gaming),
+        screen_on: screen_on.unwrap_or(previous.screen_on),
+        quiet_notes: quiet_notes.unwrap_or(previous.quiet_notes),
         voice_url: voice.trim().to_string(),
         bubble_x: previous.bubble_x,
         bubble_y: previous.bubble_y,
@@ -534,6 +538,35 @@ async fn ask(
     }
 }
 
+/// «إيقاد» is the renamed «Azm Bubble», which kept its files under
+/// %APPDATA%\com.azm.bubble. Copy them once on first launch and leave the old
+/// folder alone: a rename must never be the reason a note disappears.
+#[cfg(desktop)]
+fn adopt_legacy_config(dir: &Path, legacy: &Path) {
+    const FILES: [&str; 3] = ["config.json", "notes.json", "secrets.json"];
+    if dir.join("config.json").is_file() || dir.join("notes.json").is_file() {
+        return;
+    }
+    if !FILES.iter().any(|f| legacy.join(f).is_file()) {
+        return;
+    }
+    if std::fs::create_dir_all(dir).is_err() {
+        return;
+    }
+    for file in FILES {
+        let from = legacy.join(file);
+        if from.is_file() {
+            let _ = std::fs::copy(&from, dir.join(file));
+        }
+    }
+}
+
+#[cfg(desktop)]
+fn legacy_config_dir() -> Option<PathBuf> {
+    let app_data = std::env::var_os("APPDATA")?;
+    Some(PathBuf::from(app_data).join("com.azm.bubble"))
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let builder = tauri::Builder::default();
@@ -580,6 +613,12 @@ pub fn run() {
         ])
         .setup(|app| {
             let dir: PathBuf = app.path().app_config_dir().map_err(|e| e.to_string())?;
+            #[cfg(desktop)]
+            {
+                if let Some(legacy) = legacy_config_dir() {
+                    adopt_legacy_config(&dir, &legacy);
+                }
+            }
             std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
             let shared = Arc::new(brain::new_shared(dir));
             let handle = app.handle().clone();
@@ -607,14 +646,14 @@ pub fn run() {
 
             #[cfg(desktop)]
             {
-                let open = MenuItemBuilder::with_id("open", "افتح لوحة عزم").build(app)?;
+                let open = MenuItemBuilder::with_id("open", "افتح لوحة إيقاد").build(app)?;
                 let hide = MenuItemBuilder::with_id("hide", "أخفِ اللوحة").build(app)?;
                 let quit = MenuItemBuilder::with_id("quit", "إنهاء").build(app)?;
                 let menu = MenuBuilder::new(app).items(&[&open, &hide, &quit]).build()?;
                 if let Some(icon) = app.default_window_icon().cloned() {
-                    let tray = TrayIconBuilder::with_id("azm-bubble-tray")
+                    let tray = TrayIconBuilder::with_id("iqad-tray")
                         .icon(icon)
-                        .tooltip("عزم — الفقاعة")
+                        .tooltip("إيقاد — الفقاعة")
                         .menu(&menu)
                         .show_menu_on_left_click(true)
                         .build(app)?;
@@ -624,7 +663,7 @@ pub fn run() {
             Ok(())
         })
         .build(tauri::generate_context!())
-        .expect("azm-bubble-boot");
+        .expect("iqad-boot");
 
     app.run(move |app_handle, event| match event {
         RunEvent::Exit => {
@@ -634,4 +673,64 @@ pub fn run() {
         }
         _ => {}
     });
+}
+
+#[cfg(all(test, desktop))]
+mod tests {
+    use super::adopt_legacy_config;
+    use std::fs;
+
+    fn sandbox(tag: &str) -> std::path::PathBuf {
+        let root = std::env::temp_dir().join(format!("iqad-migrate-{}-{}", tag, std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&root).expect("sandbox");
+        root
+    }
+
+    #[test]
+    fn first_launch_carries_notes_and_key_across_the_rename() {
+        let root = sandbox("adopt");
+        let legacy = root.join("com.azm.bubble");
+        let fresh = root.join("app.iqad");
+        fs::create_dir_all(&legacy).unwrap();
+        fs::write(legacy.join("notes.json"), r#"["ملاحظة قديمة"]"#).unwrap();
+        fs::write(legacy.join("secrets.json"), r#"{"key":"sk-test"}"#).unwrap();
+        fs::write(legacy.join("config.json"), "{}").unwrap();
+
+        adopt_legacy_config(&fresh, &legacy);
+
+        assert_eq!(
+            fs::read_to_string(fresh.join("notes.json")).unwrap(),
+            r#"["ملاحظة قديمة"]"#,
+            "the bubble notes must survive the rename"
+        );
+        assert!(fresh.join("secrets.json").is_file(), "the api key must survive");
+        assert!(
+            legacy.join("notes.json").is_file(),
+            "copy, never move: the old folder stays intact"
+        );
+
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn a_live_install_is_never_overwritten_by_the_old_folder() {
+        let root = sandbox("guard");
+        let legacy = root.join("com.azm.bubble");
+        let live = root.join("app.iqad");
+        fs::create_dir_all(&legacy).unwrap();
+        fs::create_dir_all(&live).unwrap();
+        fs::write(legacy.join("notes.json"), r#"["قديم"]"#).unwrap();
+        fs::write(live.join("notes.json"), r#"["اليوم"]"#).unwrap();
+
+        adopt_legacy_config(&live, &legacy);
+
+        assert_eq!(
+            fs::read_to_string(live.join("notes.json")).unwrap(),
+            r#"["اليوم"]"#,
+            "a renamed install that already has data keeps its own"
+        );
+
+        fs::remove_dir_all(&root).unwrap();
+    }
 }

@@ -1,9 +1,9 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <!-- Base application theme: هولوجرام داكن، بلا وميض أبيض عند الفتح -->
-    <style name="Theme.azm_bubble" parent="Theme.Material3.DayNight.NoActionBar">
-        <item name="android:windowBackground">@color/azm_void</item>
-        <item name="android:statusBarColor">@color/azm_void</item>
-        <item name="android:navigationBarColor">@color/azm_void</item>
+    <!-- السمة الأساسية: فضاء زجاجي داكن، بلا وميض أبيض عند الفتح -->
+    <style name="Theme.iqad" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="android:windowBackground">@color/iqad_void</item>
+        <item name="android:statusBarColor">@color/iqad_void</item>
+        <item name="android:navigationBarColor">@color/iqad_void</item>
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:windowLightNavigationBar" tools:targetApi="27">false</item>
     </style>
